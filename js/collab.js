@@ -411,7 +411,7 @@ export function createCollab(A) {
       relay.on("OFFER", (src, p) => onOffer(src, { ...p, via: "relay" })).on("CANDIDATE", onCandidate).on("LEAVE", (src) => { const p = S?.peers.get(src); if (p) peerGone(p); }).on("CLOSED", () => reopenRelay());
       keepReachable();
     }
-    const bindHost = (p) => { p.on("connection", onConn); p.on("error", (e) => log("lobby server: " + (e.type || e.message))); return p; };
+    const bindHost = (p) => { p.on("call", onCall); p.on("connection", onConn); p.on("error", (e) => log("lobby server: " + (e.type || e.message))); return p; };
     if (pj) { bindHost(pj); keepOpen("host", async () => bindHost(await openPeer("dexnalobby" + code, LS.get(key, null)?.token))); }
     if (mail) S.mailSub = mail.listen(lobbyTopic(code), (m) => { if (m.k === "OFFER" && m.p?.from) onOffer("mail_" + m.p.from, { ...m.p, via: "mail" }); });
     if (noServer) log("lobby opened without a lobby server: invite people with codes");
@@ -627,7 +627,7 @@ export function createCollab(A) {
     S.mail = r2.status === "fulfilled" ? r2.value : null;
     log(`lobby services: ${S.pj ? "main works" : "main blocked"}, ${S.mail ? "backup works" : "backup blocked"}`);
     if (!S.pj && !S.mail) { const e = r1.reason?.message || "The lobby servers are blocked"; S = null; ui(); throw new Error(e.replace(/\. Try another network.*$/, "") + ". The backup lobby service is blocked too. Ask the host for an invite code (Host with invite codes), or try Check my network."); }
-    const bindGuest = (p) => { p.on("error", (e) => {
+    const bindGuest = (p) => { p.on("call", onCall); p.on("error", (e) => {
       log("lobby server: " + (e.type || e.message));
       if (e.type !== "peer-unavailable" || !S || S.connecting?.via !== "pj" || S.connecting.open) return;
       if (S.mail) { S.mainSaidNo = true; log("the main lobby server does not know this code, trying the backup"); connectMail(); }
@@ -742,6 +742,7 @@ export function createCollab(A) {
         case "chat": { const msg = { id: peer.id, name: peer.name, color: peer.color, text: String(m.text || "").slice(0, 2000), at: Date.now() }; addChat(msg); broadcast({ t: "chat", msg }); return; }
         case "term": m.id = peer.id; gotTerm(m); broadcast(m, peer); return;
         case "save": if (!peer.edit) return; m.id = peer.id; gotSave(m); broadcast(m, peer); return;
+        case "voice": peer.voice = !!m.on; peer.mute = !!m.mute; peer.vpid = m.pid || peer.vpid; sendRoster(); renderPeople(); syncCalls(); return;
         case "bye": peerGone(peer, true); return;
       }
     } else {
@@ -749,7 +750,7 @@ export function createCollab(A) {
         case "welcome": return onWelcome(peer, m);
         case "wait": if (!S.waiting) log("waiting for the host to let you in"); S.waiting = true; clearTimeout(S.answerTimer); S.status = "Waiting for the host to let you in…"; return ui();
         case "deny": S.ended = !S.projectId; return failJoin(m.text || "The host did not let you in.");
-        case "roster": S.people = {}; for (const r of m.roster) if (r.id !== S.me.id) S.people[r.id] = r; S.locked = m.locked; { const mine = m.roster.find((r) => r.id === S.me.id); if (mine && mine.edit === !!S.readOnly) setReadOnly(!mine.edit, true); } renderRemote(); ui(); return;
+        case "roster": S.people = {}; for (const r of m.roster) if (r.id !== S.me.id) S.people[r.id] = r; S.locked = m.locked; { const mine = m.roster.find((r) => r.id === S.me.id); if (mine && mine.edit === !!S.readOnly) setReadOnly(!mine.edit, true); } renderRemote(); ui(); syncCalls(); return;
         case "pres": case "mouse": remote(m); return;
         case "chat": addChat(m.msg); return;
         case "term": gotTerm(m); return;
@@ -759,7 +760,7 @@ export function createCollab(A) {
       }
     }
   }
-  const roster = () => [{ id: "host", name: S.me.name, color: S.me.color, edit: true, host: true }, ...active().map((p) => ({ id: p.id, name: p.name, color: p.color, edit: p.edit }))];
+  const roster = () => [{ id: "host", name: S.me.name, color: S.me.color, edit: true, host: true, voice: !!S.me.voice, mute: !!S.me.mute, pid: S.pj?.id || null }, ...active().map((p) => ({ id: p.id, name: p.name, color: p.color, edit: p.edit, voice: !!p.voice, mute: !!p.mute, pid: p.vpid || (p.via === "pj" ? p.src : null) }))];
   const sendRoster = () => broadcast({ t: "roster", roster: roster(), locked: S.locked });
   function peerGone(peer, said) {
     if (peer.gone) return; peer.gone = true;
@@ -821,6 +822,7 @@ export function createCollab(A) {
     setReadOnly(!m.edit, false);
     if (!S.bound) bindDoc();
     attach(); ui(); renderChat();
+    if (voice.stream) announceVoice(); // back after a reconnect: tell the others, and they call again
     toast(m.rejoin ? "Back in the lobby" : `Joined ${m.host}'s lobby${m.edit ? "" : " (view only)"}`, "ok");
     pushPresence(true);
     A.setView("live");
@@ -974,6 +976,91 @@ export function createCollab(A) {
     renderTerm();
   }
 
+  /* =================== voice: talk while you code =================== */
+  // Each person who joins voice opens their microphone and calls everyone else who is in voice (PeerJS media calls,
+  // through the same lobby server and relays). The one whose id sorts first places the call, so each pair connects once.
+  const voice = { stream: null, mute: false, volume: 1, calls: new Map(), audios: new Map(), meters: new Map(), ctx: null, timer: null, speaking: {} };
+  const inVoice = () => !!voice.stream;
+  const myId = () => (isHost() ? "host" : S?.me.id);
+  function announceVoice() {
+    if (!S) return;
+    const st = { on: inVoice(), mute: voice.mute, pid: S.pj?.id || null };
+    if (isHost()) { Object.assign(S.me, { voice: st.on, mute: st.mute }); sendRoster(); } else emit({ t: "voice", ...st });
+    renderPeople(); renderVoice();
+  }
+  async function joinVoice() {
+    if (!S || S.joining || inVoice()) return;
+    if (!S.pj) return toast("Voice needs the main lobby connection, which this lobby is not using", "warn", 6000);
+    if (!navigator.mediaDevices?.getUserMedia) return toast("This browser cannot use a microphone here", "warn");
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { return toast(e.name === "NotAllowedError" ? "Allow the microphone for this page to use voice" : e.name === "NotFoundError" ? "No microphone found" : "Could not open the microphone: " + e.message, "warn", 7000); }
+    if (!S) { stream.getTracks().forEach((t) => t.stop()); return; }
+    voice.stream = stream; voice.mute = false;
+    meter("me", stream);
+    announceVoice(); syncCalls();
+    log("voice: joined");
+  }
+  function leaveVoice(quiet = false) {
+    if (!inVoice() && !voice.calls.size) return;
+    for (const id of [...voice.calls.keys()]) dropVoice(id);
+    voice.stream?.getTracks().forEach((t) => t.stop()); voice.stream = null; voice.mute = false;
+    voice.meters.get("me")?.stop(); voice.meters.delete("me"); voice.speaking = {};
+    clearInterval(voice.timer); voice.timer = null; try { voice.ctx?.close(); } catch (_) {} voice.ctx = null;
+    if (!quiet && S) announceVoice();
+  }
+  function toggleMute() { if (!inVoice()) return; voice.mute = !voice.mute; voice.stream.getAudioTracks().forEach((t) => (t.enabled = !voice.mute)); if (voice.mute) { voice.speaking.me = false; markSpeaking(); } announceVoice(); }
+  const voicePeople = () => (!S ? [] : isHost() ? active().filter((p) => p.voice).map((p) => ({ id: p.id, pid: p.vpid || (p.via === "pj" ? p.src : null) })) : Object.values(S.people).filter((p) => p.voice).map((p) => ({ id: p.id, pid: p.pid })));
+  /** Calls everyone in voice that this side is meant to call, and hangs up on those who left. */
+  function syncCalls() {
+    if (!S) return;
+    const want = new Map(voicePeople().filter((p) => p.pid).map((p) => [p.id, p.pid]));
+    for (const id of [...voice.calls.keys()]) if (!want.has(id) || !inVoice()) dropVoice(id);
+    if (!inVoice() || !S.pj || S.pj.destroyed) return;
+    const mine = S.pj.id;
+    for (const [id, pid] of want) {
+      if (voice.calls.has(id) || !mine || mine > pid) continue; // the other side calls us
+      try { const c = S.pj.call(pid, voice.stream, { metadata: { id: myId() } }); attachCall(c, id); } catch (e) { log("voice: could not call: " + e.message); }
+    }
+    renderVoice();
+  }
+  function onCall(call) {
+    if (!S || !inVoice()) { try { call.close(); } catch (_) {} return; }
+    const who = call.metadata?.id || [...voicePeople()].find((p) => p.pid === call.peer)?.id || call.peer;
+    call.answer(voice.stream); attachCall(call, who);
+  }
+  function attachCall(call, id) {
+    const old = voice.calls.get(id); if (old && old !== call) { try { old.close(); } catch (_) {} }
+    voice.calls.set(id, call);
+    call.on("stream", (rs) => {
+      let a = voice.audios.get(id); if (!a) { a = new Audio(); a.autoplay = true; voice.audios.set(id, a); }
+      a.srcObject = rs; a.volume = voice.volume; a.play().catch(() => {});
+      meter(id, rs); log(`voice: hearing ${who(id)?.name || id}`); renderVoice();
+    });
+    call.on("close", () => { if (voice.calls.get(id) === call) dropVoice(id); });
+    call.on("error", () => { if (voice.calls.get(id) === call) dropVoice(id); });
+  }
+  function dropVoice(id) {
+    const c = voice.calls.get(id); voice.calls.delete(id); try { c?.close(); } catch (_) {}
+    const a = voice.audios.get(id); if (a) { a.pause(); a.srcObject = null; voice.audios.delete(id); }
+    voice.meters.get(id)?.stop(); voice.meters.delete(id); delete voice.speaking[id]; markSpeaking(); renderVoice();
+  }
+  /** Who is talking: the loudness of each stream, a few times a second. */
+  function meter(id, stream) {
+    try {
+      voice.ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+      const an = voice.ctx.createAnalyser(); an.fftSize = 512; const src = voice.ctx.createMediaStreamSource(stream); src.connect(an);
+      voice.meters.get(id)?.stop(); voice.meters.set(id, { an, buf: new Uint8Array(an.fftSize), stop: () => { try { src.disconnect(); } catch (_) {} } });
+      if (!voice.timer) voice.timer = setInterval(() => {
+        let changed = false;
+        for (const [k, m] of voice.meters) { m.an.getByteTimeDomainData(m.buf); let s = 0; for (const v of m.buf) { const x = (v - 128) / 128; s += x * x; } const on = Math.sqrt(s / m.buf.length) > 0.03 && !(k === "me" && voice.mute); if (!!voice.speaking[k] !== on) { voice.speaking[k] = on; changed = true; } }
+        if (changed) markSpeaking();
+      }, 150);
+    } catch (_) {}
+  }
+  function markSpeaking() { for (const el of document.querySelectorAll(".lv-av[data-pid]")) { const k = el.dataset.pid === myId() ? "me" : el.dataset.pid; el.classList.toggle("speaking", !!voice.speaking[k]); } }
+  function setVolume(v) { voice.volume = v; for (const a of voice.audios.values()) a.volume = v; }
+
   /* =================== chat =================== */
   function addChat(msg) {
     S.chat.push(msg); if (S.chat.length > 300) S.chat.shift();
@@ -1117,6 +1204,7 @@ export function createCollab(A) {
   }
   function endSession() {
     if (!S) return;
+    leaveVoice(true);
     const s = S; S = null;
     clearTimeout(s.retry); clearTimeout(s.answerTimer); clearInterval(s.askTimer); clearTimeout(s.directTimer); clearTimeout(s.relayTimer); clearInterval(watchdog); stopReach?.();
     for (const l of listeners) l.dispose(); listeners = [];
@@ -1137,7 +1225,7 @@ export function createCollab(A) {
   const panelVisible = () => !!document.querySelector('#sidebar .view.active[data-view="live"]') && !document.getElementById("app")?.classList.contains("no-sidebar");
   const linkFor = (code) => `${location.origin}${location.pathname}#live=${code}`;
   const copy = async (text, btn) => { try { await navigator.clipboard.writeText(text); } catch (_) { const t = Object.assign(h("textarea"), { value: text }); document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); } if (btn) { const o = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = o), 1200); } };
-  const avatar = (p) => h("span", { class: "lv-av", style: { background: p.color }, title: p.name }, (p.name || "?").trim().charAt(0).toUpperCase());
+  const avatar = (p) => h("span", { class: "lv-av" + (voice.speaking[p.id === myId() ? "me" : p.id] ? " speaking" : ""), "data-pid": p.id, style: { background: p.color }, title: p.name }, (p.name || "?").trim().charAt(0).toUpperCase());
   const myName = () => LS.get("collabName", "") || A.settings.greetingName || "";
   /** The connection log, folded away, with a Copy button: what to send when something does not work. */
   function detailsBox(open = false) {
@@ -1169,7 +1257,7 @@ export function createCollab(A) {
     const r = root(); if (!r) return;
     const mode = !S ? "idle" : S.joining ? "joining" : "live";
     if (r.dataset.mode !== mode || mode === "joining") { r.dataset.mode = mode; els = {}; r.replaceChildren(mode === "idle" ? idleView() : mode === "joining" ? joiningView() : liveView()); }
-    if (mode === "live") { renderHead(); renderPeople(); renderRepo(); }
+    if (mode === "live") { renderHead(); renderPeople(); renderRepo(); renderVoice(); }
   }
   function idleView() {
     const name = h("input", { class: "lv-input lv-name", placeholder: "Your name", value: myName(), maxlength: 24, spellcheck: "false" });
@@ -1226,6 +1314,7 @@ export function createCollab(A) {
     els.head = h("div", { class: "lv-head" });
     els.pending = h("div", { class: "lv-pending" });
     els.people = h("div", { class: "lv-people" });
+    els.voice = h("div", { class: "lv-voice" });
     els.repo = h("div", { class: "lv-repo" });
     els.chat = h("div", { class: "lv-chat" });
     const input = h("input", { class: "lv-input lv-say", placeholder: "Message the lobby", maxlength: 2000 });
@@ -1234,7 +1323,7 @@ export function createCollab(A) {
     const mouse = h("input", { type: "checkbox", checked: S.shareMouse, onchange: (e) => { S.shareMouse = e.target.checked; if (!S.shareMouse) onMouseLeave(); } });
     const run = h("input", { type: "checkbox", checked: S.shareRun, onchange: (e) => { S.shareRun = e.target.checked; } });
     const node = h("div", { class: "lv-live" }, els.head, els.pending,
-      h("div", { class: "lv-sec" }, "People"), els.people,
+      h("div", { class: "lv-sec" }, "People"), els.people, els.voice,
       els.repo,
       h("div", { class: "lv-sec" }, "Chat"), els.chat, input,
       h("div", { class: "lv-sec" }, "Live run output"), els.term,
@@ -1274,13 +1363,21 @@ export function createCollab(A) {
       const peer = isHost() && !me ? S.peers.get(p.id) : null;
       return h("div", { class: "lv-person" },
         avatar(p),
-        h("div", { class: "lv-who" }, h("div", { class: "lv-pname" }, p.name, me ? h("span", { class: "muted" }, " (you)") : null, p.host ? h("span", { class: "lv-tag" }, "host") : null, p.edit === false ? h("span", { class: "lv-tag" }, "view only") : null, isHost() && S.peers.get(p.id)?.relayMode ? h("span", { class: "lv-tag", title: "A direct connection was blocked, so this goes through the lobby server" }, "via server") : null),
+        h("div", { class: "lv-who" }, h("div", { class: "lv-pname" }, p.name, me ? h("span", { class: "muted" }, " (you)") : null, p.host ? h("span", { class: "lv-tag" }, "host") : null, p.edit === false ? h("span", { class: "lv-tag" }, "view only") : null, (me ? inVoice() : p.voice) ? h("span", { class: "lv-tag lv-mic" + ((me ? voice.mute : p.mute) ? " off" : ""), title: (me ? voice.mute : p.mute) ? "Muted" : "In voice" }, (me ? voice.mute : p.mute) ? "muted" : "voice") : null, isHost() && S.peers.get(p.id)?.relayMode ? h("span", { class: "lv-tag", title: "A direct connection was blocked, so this goes through the lobby server" }, "via server") : null),
           h("div", { class: "muted small lv-where", title: where }, where || "")),
         h("div", { class: "lv-acts" },
           !me && r?.path ? h("button", { class: "btn sm" + (S.following === p.id ? " primary" : ""), title: "Your editor goes where they go", onclick: () => { S.following = S.following === p.id ? null : p.id; if (S.following) follow(p.id); renderPeople(); } }, S.following === p.id ? "Following" : "Follow") : null,
           peer ? h("button", { class: "btn sm", title: peer.edit ? "Make them view only" : "Let them edit", onclick: () => { peer.edit = !peer.edit; sendRoster(); renderPeople(); } }, peer.edit ? "Can edit" : "View only") : null,
           peer ? h("button", { class: "btn sm", title: "Remove from the lobby", onclick: () => { sendJson(peer, { t: "kick" }); sysChat(`${peer.name} was removed`); setTimeout(() => peerGone(peer, false), 150); } }, "Remove") : null));
     }));
+  }
+  function renderVoice() {
+    if (!els.voice || !S || S.joining) return;
+    if (!S.pj) { els.voice.replaceChildren(h("div", { class: "muted small" }, "Voice is not available in this lobby, which is not using the main lobby connection.")); return; }
+    const n = (inVoice() ? 1 : 0) + voicePeople().length;
+    if (!inVoice()) { els.voice.replaceChildren(h("div", { class: "lv-row" }, h("button", { class: "btn sm", title: "Talk with the others while you code. Your microphone is only on while you are in voice.", onclick: joinVoice }, "Join voice"), h("span", { class: "muted small" }, n ? `${n} in voice` : "Nobody is in voice"))); return; }
+    const vol = h("input", { type: "range", min: 0, max: 1, step: 0.05, value: voice.volume, class: "lv-vol", title: "How loud the others are", oninput: (e) => setVolume(+e.target.value) });
+    els.voice.replaceChildren(h("div", { class: "lv-row" }, h("button", { class: "btn sm" + (voice.mute ? " primary" : ""), onclick: toggleMute }, voice.mute ? "Unmute" : "Mute"), h("button", { class: "btn sm", onclick: () => leaveVoice() }, "Leave voice"), h("span", { class: "muted small" }, `${n} in voice, hearing ${voice.audios.size}`)), h("div", { class: "lv-row" }, h("span", { class: "muted small" }, "Volume"), vol));
   }
   function renderRepo() {
     if (!els.repo || !S) return;
@@ -1363,5 +1460,6 @@ export function createCollab(A) {
   ];
   return { commands, onEditorReady, onLocalChange, onFilesChanged, onProjectLoaded, onSaved, onView, get active() { return !!S; },
     /** For tests: cut a guest's connection as a network drop would. */
+    voiceState: () => ({ inVoice: inVoice(), mute: voice.mute, calls: voice.calls.size, hearing: voice.audios.size, live: [...voice.audios.values()].map((a) => !!a.srcObject?.getAudioTracks().some((t) => t.readyState === "live")), speaking: { ...voice.speaking } }),
     dropForTest() { try { S?.hostPeer?.pc.close(); } catch (_) {} if (S?.hostPeer) peerGone(S.hostPeer); } };
 }

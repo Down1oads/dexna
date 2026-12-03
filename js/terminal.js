@@ -45,8 +45,13 @@ export class Terminal {
   _atBottom() { return this.el.scrollHeight - this.el.scrollTop - this.el.clientHeight < 40; }
   _scroll(stick) { if (stick) this.el.scrollTop = this.el.scrollHeight; }
 
+  /** Listen to everything written here: fn(kind, text, class), kind being "out", "sys" or "sep". Returns a function that stops listening. */
+  listen(fn) { (this.listeners ||= new Set()).add(fn); return () => this.listeners.delete(fn); }
+  _emit(kind, text, cls) { if (this.listeners?.size) for (const f of [...this.listeners]) { try { f(kind, text, cls); } catch (_) {} } }
+
   /** Write program output (may contain ANSI escapes). */
   write(text, stream = "stdout") {
+    this._emit("out", text, stream);
     const stick = this._atBottom();
     const st = this.styles[stream] || (this.styles[stream] = {});
     // tokens: escape sequences, \r, \n, plain text
@@ -129,6 +134,7 @@ export class Terminal {
 
   /** Dexna's own messages (grey italic). */
   system(text, cls = "sys") {
+    this._emit("sys", text, cls);
     const stick = this._atBottom();
     if (this.line.childNodes.length) this.newLine();
     const span = document.createElement("span");
@@ -140,6 +146,7 @@ export class Terminal {
   }
 
   separator(text) {
+    this._emit("sep", text);
     if (this.line.childNodes.length) this.newLine();
     const d = document.createElement("span");
     d.className = "run-sep";
