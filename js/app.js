@@ -34,6 +34,9 @@ import { createCheckpoints } from "./checkpoints.js";
 import { createRefactor } from "./refactor.js";
 import { showHealth } from "./codehealth.js";
 import { createRunHistory } from "./runhistory.js";
+import { createLineHistory } from "./linehistory.js";
+import { showJsonQuery } from "./jsonquery.js";
+import { createWebTools } from "./webtools.js";
 import { createCodeTools } from "./codetools.js";
 import { assetStore, mimeOf, kindOf, isBinary, dataUrl, sizeLabel } from "./assets.js";
 import { createOffline } from "./offline.js";
@@ -131,6 +134,7 @@ let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
 let comments = null; // review comments on lines (comments.js)
 let checkpoints = null; // named project snapshots (checkpoints.js)
+let lineHistory = null; // history of selected lines (linehistory.js)
 let runHistory = null; // past runs and their output (runhistory.js)
 let refactor = null; // extract variable and function, generate docstring (refactor.js)
 let codeTools = null; // regex tester, JSON to types, unused code, align, number hover (codetools.js)
@@ -4967,6 +4971,10 @@ refactor = createRefactor(API);
 COMMANDS.push(...refactor.commands);
 runHistory = createRunHistory(API);
 COMMANDS.push(...runHistory.commands);
+lineHistory = createLineHistory(API);
+COMMANDS.push(...lineHistory.commands);
+COMMANDS.push({ id: "json-query", label: "JSON Query (JSONPath)…", cat: "Tools", run: () => showJsonQuery(API) });
+COMMANDS.push(...createWebTools(API).commands);
 API.checkpoints = () => checkpoints;
 API.comments = () => comments;
 API.refreshComments = () => { collab?.onFilesChanged(); };
@@ -5138,10 +5146,10 @@ function quickOpen(prefix = "") {
 
 const MENUS = {
   File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "find-unused", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
+  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
   Text: extras.textMenu,
   Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "-", "run-on-save"],
-  View: ["project-map", "find-cycles", "code-health", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
+  View: ["project-map", "find-cycles", "code-health", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
   Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
 };
 function buildMenus() {
@@ -5362,6 +5370,7 @@ async function boot() {
   comments.onEditorReady();
   refactor.onEditorReady();
   runHistory.onEditorReady();
+  lineHistory.onEditorReady();
   plus.onReady();
   tweaks.apply(); // again, now that every status bar item exists
   for (const id of ["html", "css"]) monaco.languages.onLanguage(id, () => loadEmmet(monaco, cfg.libs.emmet)); // Emmet, like VS Code
