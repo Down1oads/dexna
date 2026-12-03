@@ -1640,3 +1640,27 @@ html[data-theme="light"] .monaco-editor .dx-ir { filter: saturate(1.6); }
 .cm-item-h { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
 .cm-where { font: 600 12px var(--code-font, monospace); }
 .cm-item-t { word-break: break-word; }
+/* Checkpoints */
+.cp-modal { width: min(920px, calc(100vw - 32px)); }
+.cp-body { display: flex; gap: 12px; height: min(60vh, 560px); }
+.cp-list { width: 270px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.cp-item { text-align: left; background: none; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: inherit; cursor: pointer; }
+.cp-item:hover { border-color: var(--fg-dim); }
+.cp-item.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cp-name { font-weight: 600; word-break: break-word; }
+.cp-detail { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.cp-title { font-size: 15px; font-weight: 650; margin-bottom: 6px; }
+.cp-file { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.cp-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px var(--code-font, monospace); }
+.cp-mark { width: 18px; height: 18px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font: 700 11px var(--code-font, monospace); color: #fff; flex: none; }
+.cp-mark.changed { background: #d29922; } .cp-mark.added { background: #30a46c; } .cp-mark.deleted { background: #e5484d; }
+.cp-key { margin-top: 6px; }
+.cp-acts { display: flex; gap: 8px; margin-top: 14px; }
+.pm-edge.cyc { stroke: var(--err, #f85149); stroke-width: 2; opacity: .95; }
+.pm-node.cyc circle { stroke: var(--err, #f85149); stroke-width: 3; }
+.pm-cycles { color: var(--err, #f85149); }
+.rx-explain { margin: 8px 0 0; font-size: 12px; }
+.rx-explain summary { cursor: pointer; color: var(--fg-dim); }
+.rx-ex { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; max-height: 180px; overflow: auto; background: var(--bg); }
+.rx-ex-row { display: flex; gap: 12px; padding: 1px 0; align-items: baseline; }
+.rx-ex-row code { min-width: 92px; color: var(--accent); font-family: var(--code-font, monospace); white-space: pre; }

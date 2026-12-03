@@ -21,6 +21,87 @@ export function runRegex(pattern, flags, text, replacement = "", max = 500) {
   return { matches, replaced, capped: matches.length >= max };
 }
 
+/** A regular expression explained in plain English, piece by piece: [{ depth, tok, mean }]. Exported for tests. */
+export function explainRegex(src, flags = "") {
+  const out = []; let i = 0, depth = 0, group = 0;
+  const add = (tok, mean) => out.push({ depth, tok, mean });
+  const ESC = { d: "a digit (0 to 9)", D: "anything but a digit", w: "a letter, digit or underscore", W: "anything but a letter, digit or underscore", s: "whitespace (a space, tab or line break)", S: "anything but whitespace", b: "a word boundary", B: "not at a word boundary", n: "a new line", t: "a tab", r: "a carriage return", f: "a form feed", v: "a vertical tab", 0: "a null character" };
+  const name = (c) => (c === " " ? "a space" : c === "\n" ? "a new line" : c === "\t" ? "a tab" : c === '"' ? "a double quote" : c === "'" ? "a single quote" : `"${c}"`);
+  const quant = () => {
+    const c = src[i]; let tok = "", mean = "";
+    if (c === "*") { tok = "*"; mean = "zero or more times"; i++; }
+    else if (c === "+") { tok = "+"; mean = "one or more times"; i++; }
+    else if (c === "?") { tok = "?"; mean = "optional (zero or one time)"; i++; }
+    else if (c === "{") { const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i)); if (!m) return null; tok = m[0]; mean = m[2] === undefined ? `exactly ${m[1]} time${m[1] === "1" ? "" : "s"}` : m[3] === "" ? `${m[1]} or more times` : `between ${m[1]} and ${m[3]} times`; i += m[0].length; }
+    else return null;
+    if (src[i] === "?") { tok += "?"; mean += ", as few as possible (lazy)"; i++; }
+    return { tok, mean };
+  };
+  const escape = () => { // at a backslash
+    const c = src[i + 1]; let tok = "\\" + c, mean; i += 2;
+    if (c === undefined) return ["\\", "a backslash"];
+    if (ESC[c] && !/\d/.test(c) || c === "0") mean = ESC[c];
+    else if (c === "x") { const m = /^[0-9a-fA-F]{2}/.exec(src.slice(i)); if (m) { tok += m[0]; i += 2; mean = `the character with code 0x${m[0]}`; } else mean = "the letter x"; }
+    else if (c === "u") { const m = /^(\{[0-9a-fA-F]+\}|[0-9a-fA-F]{4})/.exec(src.slice(i)); if (m) { tok += m[0]; i += m[0].length; mean = `the Unicode character ${m[0].replace(/[{}]/g, "")}`; } else mean = "the letter u"; }
+    else if ((c === "p" || c === "P") && src[i] === "{") { const e = src.indexOf("}", i); if (e > 0) { const p = src.slice(i + 1, e); tok += src.slice(i, e + 1); i = e + 1; mean = `${c === "P" ? "anything but " : ""}a character with the Unicode property ${p}`; } else mean = "the letter " + c; }
+    else if (c === "k" && src[i] === "<") { const e = src.indexOf(">", i); if (e > 0) { const n = src.slice(i + 1, e); tok += src.slice(i, e + 1); i = e + 1; mean = `the same text as the group named "${n}"`; } else mean = "the letter k"; }
+    else if (/[1-9]/.test(c)) { let n = c; while (/\d/.test(src[i] || "")) n += src[i++]; tok = "\\" + n; mean = `the same text as group ${n} matched`; }
+    else mean = `a literal ${name(c)}`;
+    return [tok, mean];
+  };
+  const set = () => { // at [
+    const start = i; i++; let neg = false; if (src[i] === "^") { neg = true; i++; }
+    const parts = []; let first = true;
+    while (i < src.length && (src[i] !== "]" || first)) {
+      first = false;
+      let a;
+      if (src[i] === "\\") { const [, m] = escape(); a = m.replace(/^a literal /, ""); if (/^"/.test(a)) a = a; }
+      else a = name(src[i++]);
+      if (src[i] === "-" && src[i + 1] && src[i + 1] !== "]") { i++; let b; if (src[i] === "\\") { const [, m] = escape(); b = m.replace(/^a literal /, ""); } else b = name(src[i++]); parts.push(`${a} to ${b}`); }
+      else parts.push(a);
+    }
+    i++;
+    return [src.slice(start, i), `${neg ? "any one character except" : "any one of"}: ${parts.join(", ")}`];
+  };
+  const ls = { g: "finds every match, not just the first", i: "ignores upper and lower case", m: "makes ^ and $ match at each line", s: "lets . match line breaks too", u: "reads the pattern as Unicode", y: "matches only at the exact position (sticky)", d: "reports where each group matched" };
+  const head = [...new Set(flags)].filter((f) => ls[f]).map((f) => ({ depth: 0, tok: `flag ${f}`, mean: ls[f] }));
+  let lit = "";
+  const flush = () => { if (lit) { add(lit, lit.length === 1 ? `the text ${name(lit)}` : `the text "${lit}"`); lit = ""; } };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "(") {
+      flush(); let tok = "(", mean; i++;
+      if (src.startsWith("?:", i)) { tok = "(?:"; i += 2; mean = "a group that does not capture"; }
+      else if (src.startsWith("?<=", i)) { tok = "(?<="; i += 3; mean = "only if this comes right before (lookbehind)"; }
+      else if (src.startsWith("?<!", i)) { tok = "(?<!"; i += 3; mean = "only if this does not come right before (negative lookbehind)"; }
+      else if (src.startsWith("?=", i)) { tok = "(?="; i += 2; mean = "only if this comes next (lookahead)"; }
+      else if (src.startsWith("?!", i)) { tok = "(?!"; i += 2; mean = "only if this does not come next (negative lookahead)"; }
+      else if (src.startsWith("?<", i)) { const e = src.indexOf(">", i); const n = src.slice(i + 2, e); tok = `(?<${n}>`; i = e + 1; group++; mean = `capture group ${group}, named "${n}"`; }
+      else { group++; mean = `capture group ${group}`; }
+      add(tok, mean); depth++;
+    } else if (c === ")") {
+      flush(); depth = Math.max(0, depth - 1); i++;
+      const q = quant(); add(")" + (q ? q.tok : ""), "end of the group" + (q ? `, repeated ${q.mean}` : ""));
+    } else if (c === "|") { flush(); add("|", "or"); i++; }
+    else if (c === "^") { flush(); add("^", flags.includes("m") ? "the start of a line" : "the start of the text"); i++; }
+    else if (c === "$") { flush(); add("$", flags.includes("m") ? "the end of a line" : "the end of the text"); i++; }
+    else {
+      // an atom, which may be followed by a quantifier
+      let tok, mean, isLit = false;
+      if (c === ".") { tok = "."; mean = flags.includes("s") ? "any character" : "any character except a line break"; i++; }
+      else if (c === "\\") [tok, mean] = escape();
+      else if (c === "[") [tok, mean] = set();
+      else { tok = c; i++; isLit = true; }
+      const q = /[*+?{]/.test(src[i] || "") ? quant() : null;
+      if (isLit && !q) { lit += tok; continue; }
+      flush();
+      add(tok + (q ? q.tok : ""), (isLit ? `the text ${name(tok)}` : mean) + (q ? `, ${q.mean}` : ""));
+    }
+  }
+  flush();
+  return [...head, ...out];
+}
+
 /* =====================================================================
  * JSON to types (pure part, exported for tests)
  * ===================================================================== */
@@ -286,12 +367,15 @@ export function createCodeTools(A) {
     const flagBoxes = FLAGS.map(([f, tip]) => { const cb = h("input", { type: "checkbox", checked: (state.flags ?? "g").includes(f) }); return { f, cb, el: h("label", { class: "rx-flag", title: tip }, cb, f) }; });
     const text = h("textarea", { class: "rx-text", spellcheck: "false", placeholder: "Text to test" }); text.value = sel || fileText.slice(0, 20000);
     const repl = h("input", { class: "rx-repl", placeholder: "Replace with (optional, $1 and $<name> work)", spellcheck: "false", value: state.repl || "" });
+    const explain = h("div", { class: "rx-ex" }), explainBox = h("details", { class: "rx-explain" }, h("summary", {}, "Explain this pattern"), explain);
     const status = h("div", { class: "rx-status muted small" }), view = h("pre", { class: "rx-view" }), groups = h("div", { class: "rx-groups" }), result = h("pre", { class: "rx-view rx-result hidden" });
     const flags = () => flagBoxes.filter((x) => x.cb.checked).map((x) => x.f).join("");
     const update = () => {
       const t = text.value, r = runRegex(pattern.value, flags(), t, repl.value);
       view.replaceChildren(); groups.replaceChildren(); result.classList.add("hidden");
       pattern.classList.toggle("bad", !!r.error);
+      explain.replaceChildren();
+      if (pattern.value && explainBox.open) { try { for (const l of explainRegex(pattern.value, flags())) explain.append(h("div", { class: "rx-ex-row", style: { paddingLeft: l.depth * 18 + "px" } }, h("code", {}, l.tok), h("span", {}, l.mean))); } catch (_) {} }
       if (r.error) { status.textContent = r.error; status.classList.add("bad"); view.textContent = t; return; }
       status.classList.remove("bad");
       let at = 0;
@@ -314,12 +398,13 @@ export function createCodeTools(A) {
       A.LS?.set?.("regexTester", { pattern: pattern.value, flags: flags(), repl: repl.value });
     };
     for (const el of [pattern, text, repl, ...flagBoxes.map((x) => x.cb)]) el.addEventListener("input", update);
+    explainBox.addEventListener("toggle", update);
     const literal = () => `/${pattern.value.replace(/\//g, "\\/")}/${flags()}`;
     A.openModal(h("div", { class: "modal rx-modal" },
       h("div", { class: "modal-head" }, "Regex tester"),
       h("div", { class: "modal-body" },
         h("div", { class: "rx-top" }, h("span", { class: "rx-slash" }, "/"), pattern, h("span", { class: "rx-slash" }, "/"), ...flagBoxes.map((x) => x.el)),
-        status, h("div", { class: "rx-label muted small" }, "Text"), text,
+        explainBox, status, h("div", { class: "rx-label muted small" }, "Text"), text,
         h("div", { class: "rx-label muted small" }, "Matches"), view, groups,
         repl, result),
       h("div", { class: "modal-foot" },

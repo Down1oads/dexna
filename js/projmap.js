@@ -42,6 +42,30 @@ export function buildGraph(files, assets) {
   return { nodes, edges };
 }
 
+/** Groups of files that depend on each other in a circle (strongly connected groups of two or more), found with Tarjan's method. Exported for tests. */
+export function findCycles(edges) {
+  const next = new Map();
+  for (const e of edges) { if (e.from === e.to) continue; (next.get(e.from) || next.set(e.from, []).get(e.from)).push(e.to); if (!next.has(e.to)) next.set(e.to, []); }
+  let index = 0; const idx = new Map(), low = new Map(), on = new Set(), stack = [], out = [];
+  const visit = (v) => { // iterative, so a long chain cannot overflow the stack
+    const work = [[v, 0]]; idx.set(v, index); low.set(v, index); index++; stack.push(v); on.add(v);
+    while (work.length) {
+      const top = work[work.length - 1], [node, i] = top, outs = next.get(node) || [];
+      if (i < outs.length) {
+        top[1]++; const w = outs[i];
+        if (!idx.has(w)) { idx.set(w, index); low.set(w, index); index++; stack.push(w); on.add(w); work.push([w, 0]); }
+        else if (on.has(w)) low.set(node, Math.min(low.get(node), idx.get(w)));
+      } else {
+        work.pop();
+        if (work.length) { const parent = work[work.length - 1][0]; low.set(parent, Math.min(low.get(parent), low.get(node))); }
+        if (low.get(node) === idx.get(node)) { const group = []; let w; do { w = stack.pop(); on.delete(w); group.push(w); } while (w !== node); if (group.length > 1) out.push(group.sort()); }
+      }
+    }
+  };
+  for (const v of next.keys()) if (!idx.has(v)) visit(v);
+  return out.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
+}
+
 /** Fruchterman-Reingold: everything pushes apart (less with distance), links pull, a pull to the middle, cooling down. */
 function layout(nodes, edges, W, H) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -68,10 +92,15 @@ function layout(nodes, edges, W, H) {
   for (const n of nodes) { n.x = W / 2 + (n.x - (x0 + x1) / 2) * s; n.y = H / 2 + (n.y - (y0 + y1) / 2) * s; }
 }
 
+/** The circular groups of the project's files right now. */
+export function projectCycles(A) { const { edges } = buildGraph(A.currentFiles(), Object.keys(A.assetFiles?.() || {})); return findCycles(edges); }
+
 export function showProjectMap(A) {
   const files = A.currentFiles(), assets = Object.keys(A.assetFiles?.() || {});
   const { nodes, edges } = buildGraph(files, assets);
   if (!nodes.length) return A.toast("This project has no files yet", "info");
+  const cycles = findCycles(edges), inCycle = new Set(cycles.flat());
+  const sameCycle = (a, b) => cycles.some((g) => g.includes(a) && g.includes(b));
   const W = 1000, H = 640;
   layout(nodes, edges, W, H);
   const svgNs = "http://www.w3.org/2000/svg", el = (tag, attrs = {}) => { const e = document.createElementNS(svgNs, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -83,11 +112,11 @@ export function showProjectMap(A) {
   const lineEls = edges.map((e) => {
     const a = byId.get(e.from), b = byId.get(e.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, rb = radius(b) + 3;
     const ln = el("line", { x1: a.x, y1: a.y, x2: b.x - (dx / d) * rb, y2: b.y - (dy / d) * rb, class: "pm-edge", "marker-end": "url(#pm-arrow)" });
-    ln.dataset.from = e.from; ln.dataset.to = e.to; view.append(ln); return ln;
+    ln.dataset.from = e.from; ln.dataset.to = e.to; if (sameCycle(e.from, e.to)) ln.classList.add("cyc"); view.append(ln); return ln;
   });
   const used = new Set(edges.map((e) => e.to)), uses = new Set(edges.map((e) => e.from));
   const nodeEls = nodes.map((n) => {
-    const g = el("g", { class: "pm-node" + (n.asset ? " asset" : "") + (!used.has(n.id) && !uses.has(n.id) ? " alone" : ""), transform: `translate(${n.x},${n.y})`, tabindex: "0" });
+    const g = el("g", { class: "pm-node" + (n.asset ? " asset" : "") + (!used.has(n.id) && !uses.has(n.id) ? " alone" : "") + (inCycle.has(n.id) ? " cyc" : ""), transform: `translate(${n.x},${n.y})`, tabindex: "0" });
     g.dataset.id = n.id;
     g.append(el("circle", { r: radius(n), fill: n.asset ? "transparent" : colorOf(n.id), stroke: colorOf(n.id) }));
     const label = el("text", { y: radius(n) + 12, class: "pm-label" }); label.textContent = n.id.split("/").pop(); g.append(label);
@@ -123,6 +152,7 @@ export function showProjectMap(A) {
         ...langs.map((x) => h("span", {}, h("i", { style: { background: COLORS[x] } }), "." + x)),
         assets.length ? h("span", {}, h("i", { class: "ring" }), "binary files") : null,
         h("span", { class: "muted" }, "Arrows point from a file to what it uses. Hover to light up a file's links, click to open it, scroll to zoom, drag to move."),
+        cycles.length ? h("span", { class: "pm-cycles" }, h("b", {}, `${cycles.length} circular dependenc${cycles.length === 1 ? "y" : "ies"}: `), cycles.slice(0, 4).map((g) => g.slice(0, 5).join(" \u21c4 ") + (g.length > 5 ? ` and ${g.length - 5} more` : "")).join("; "), cycles.length > 4 ? `; and ${cycles.length - 4} more` : "", " (shown in red)") : null,
         alone.length ? h("span", { class: "muted" }, `Not linked to anything: ${alone.slice(0, 6).map((n) => n.id).join(", ")}${alone.length > 6 ? "…" : ""}`) : null)),
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", onclick: () => A.closeModal() }, "Close"))));
 }

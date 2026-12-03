@@ -23,13 +23,15 @@ import { createPro } from "./pro.js";
 import { createGitHub } from "./github.js";
 import { createPatch, applyPatch } from "./patch.js";
 import { planUpdates, brokenRefs } from "./refs.js";
-import { showProjectMap } from "./projmap.js";
+import { showProjectMap, projectCycles } from "./projmap.js";
 import { showReplay } from "./replay.js";
 import { showTimeTravel } from "./timetravel.js";
 import { showDataExplorer } from "./dataexplorer.js";
 import { createCollab } from "./collab.js";
 import { showDatabase, queryTable, DB_RE } from "./database.js";
 import { createComments } from "./comments.js";
+import { createCheckpoints } from "./checkpoints.js";
+import { createRefactor } from "./refactor.js";
 import { createCodeTools } from "./codetools.js";
 import { assetStore, mimeOf, kindOf, isBinary, dataUrl, sizeLabel } from "./assets.js";
 import { createOffline } from "./offline.js";
@@ -77,7 +79,7 @@ const DEFAULT_SETTINGS = {
   theme: DEFAULT_DARK, darkTheme: DEFAULT_DARK, lightTheme: DEFAULT_LIGHT, fontSize: 14, fontLigatures: true, tabSize: 4, wordWrap: false, minimap: true,
   stickyScroll: true, renderWhitespace: "selection", lineLength: 88, formatOnSave: false,
   autoLint: true, autoInstall: true, clearOnRun: false, bracketColors: true, inlineplots: true, onlineRunners: false,
-  numberHover: true, collabRelay: "", collabMailbox: "", collabTurn: "", runOnSave: false, localHistory: true, clipboardHistory: true, colorSwatches: true,
+  docstringStyle: "google", autoCheckpoint: false, numberHover: true, collabRelay: "", collabMailbox: "", collabTurn: "", runOnSave: false, localHistory: true, clipboardHistory: true, colorSwatches: true,
   bgEffect: "none", bgSolid: "#1e4fd8", bgIntensity: 60, bgSpeed: 40, glass: 70, glassBlur: false, bgImageBlur: 0, cursorEffect: "none", corners: "default",
   accentColor: "", uiFont: "plex", editorFont: "jetbrains", lineHeight: 0,
   sidebarSide: "left", panelSide: "bottom", showActivityBar: true, showStatusBar: true, density: "normal", uiFontSize: 13, fileIcons: "color", activityHidden: [],
@@ -126,6 +128,8 @@ let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templat
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
 let comments = null; // review comments on lines (comments.js)
+let checkpoints = null; // named project snapshots (checkpoints.js)
+let refactor = null; // extract variable and function, generate docstring (refactor.js)
 let codeTools = null; // regex tester, JSON to types, unused code, align, number hover (codetools.js)
 let more = null; // back/forward, project symbols, shortcuts, themes, colour swatches (more.js)
 let power = null; // split editor, snippets, clipboard and local history, run on save (power.js)
@@ -601,6 +605,7 @@ const persistProjectSoon = debounce(() => {
   LS.set("projects", projectsIndex);
   LS.set("current", project.id);
   comments?.onFilesChanged();
+  checkpoints?.onFilesChanged();
   extras?.onFilesChanged();
   power?.onFilesChanged();
   devtools?.onFilesChanged();
@@ -4298,6 +4303,8 @@ const SETTINGS_SCHEMA = [
   { key: "fontLigatures", cat: "Appearance", label: "Font ligatures", desc: "Join characters like => and != into single symbols (JetBrains Mono).", type: "bool" },
   { key: "minimap", cat: "Appearance", label: "Minimap", desc: "Show a small overview of the file on the right edge.", type: "bool" },
   { key: "collabRelay", cat: "Editor", label: "Lobby server (Live)", desc: "The server that introduces browsers to each other for Live lobbies. Leave empty for the free public PeerJS server. Any PeerJS server works, like one you run yourself (wss://your.host/peerjs?key=peerjs).", type: "text" },
+  { key: "docstringStyle", cat: "Editor", label: "Docstring style", desc: "The layout Generate Docstring writes.", type: "select", options: [["google", "Google (Args:, Returns:)"], ["numpy", "NumPy (Parameters, Returns with underlines)"]] },
+  { key: "autoCheckpoint", cat: "Editor", label: "Automatic checkpoints", desc: "Save a checkpoint of the whole project after every half hour of editing (the latest ten are kept). Checkpoints let you compare with, and go back to, an earlier state.", type: "bool" },
   { key: "collabMailbox", cat: "Editor", label: "Backup lobby service (Live)", desc: "Used when a network blocks the lobby server, often the case at school. Leave empty for the free ntfy.sh, write the address of your own ntfy server, or off to turn it off.", type: "text" },
   { key: "collabTurn", cat: "Editor", label: "TURN server (Live, optional)", desc: "When a network blocks direct connections, Live lobbies go through the lobby server, which is slower. A TURN server of your own is faster: write its address, user name and password, like turn:turn.example.com:3478 alice secret.", type: "text" },
   { key: "numberHover", cat: "Editor", label: "Describe numbers on hover", desc: "Hover a Unix timestamp to see the date, or a number to see it in hex, binary and octal.", type: "bool" },
@@ -4860,6 +4867,7 @@ const COMMANDS = [
     quickPick({ placeholder: "Pick a database", source: (qq) => dbs.filter((p) => !qq || p.toLowerCase().includes(qq.toLowerCase())).map((p) => ({ label: p, run: () => showDatabase(API, p) })) });
   } },
   { id: "query-table", label: "Query CSV or JSON with SQL (SQLite)", cat: "View", run: () => queryTable(API) },
+  { id: "find-cycles", label: "Find Circular Imports and Links", cat: "View", run: () => { const c = projectCycles(API); if (!c.length) return toast("No circular imports or links: no file depends on itself through others", "ok", 5000); toast(`${c.length} circular dependenc${c.length === 1 ? "y" : "ies"} found, shown in red on the map`, "warn", 5000); showProjectMap(API); } },
   { id: "project-map", label: "Project Map", cat: "View", run: () => showProjectMap(API) },
   { id: "history-replay", label: "Replay File History…", cat: "File", run: () => showReplay(API) },
   { id: "qr-code", label: "Show QR Code for Text or Link…", cat: "View", run: async () => { const sel = editor?.getModel() && !editor.getSelection().isEmpty() ? editor.getModel().getValueInRange(editor.getSelection()) : ""; const t = sel || (await promptDialog({ title: "QR code", message: "Any text or link, to open on a phone.", placeholder: "https://…", okLabel: "Show" })); if (t) showQr(t.trim()); } },
@@ -4949,6 +4957,11 @@ collab = createCollab(API);
 COMMANDS.push(...collab.commands);
 comments = createComments(API);
 COMMANDS.push(...comments.commands);
+checkpoints = createCheckpoints(API);
+COMMANDS.push(...checkpoints.commands);
+refactor = createRefactor(API);
+COMMANDS.push(...refactor.commands);
+API.checkpoints = () => checkpoints;
 API.comments = () => comments;
 API.refreshComments = () => { collab?.onFilesChanged(); };
 look = createLook(API);
@@ -5118,11 +5131,11 @@ function quickOpen(prefix = "") {
 }
 
 const MENUS = {
-  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "find-unused", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
+  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "rename-project", "duplicate-project", "delete-project"],
+  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "find-unused", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
   Text: extras.textMenu,
   Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "-", "run-on-save"],
-  View: ["project-map", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
+  View: ["project-map", "find-cycles", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
   Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
 };
 function buildMenus() {
@@ -5341,6 +5354,7 @@ async function boot() {
   codeTools.onEditorReady();
   collab.onEditorReady();
   comments.onEditorReady();
+  refactor.onEditorReady();
   plus.onReady();
   tweaks.apply(); // again, now that every status bar item exists
   for (const id of ["html", "css"]) monaco.languages.onLanguage(id, () => loadEmmet(monaco, cfg.libs.emmet)); // Emmet, like VS Code
