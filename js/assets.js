@@ -41,7 +41,7 @@ const TYPES = {
   mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", opus: "audio/ogg",
   mp4: "video/mp4", webm: "video/webm", ogv: "video/ogg", mov: "video/quicktime",
   woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", eot: "application/vnd.ms-fontobject",
-  pdf: "application/pdf", wasm: "application/wasm", zip: "application/zip", json: "application/json", glb: "model/gltf-binary", gltf: "model/gltf+json",
+  db: "application/vnd.sqlite3", sqlite: "application/vnd.sqlite3", sqlite3: "application/vnd.sqlite3", db3: "application/vnd.sqlite3", pdf: "application/pdf", wasm: "application/wasm", zip: "application/zip", json: "application/json", glb: "model/gltf-binary", gltf: "model/gltf+json",
 };
 export const mimeOf = (path) => TYPES[path.split(".").pop().toLowerCase()] || "application/octet-stream";
 export const kindOf = (path) => { const t = mimeOf(path); return t.startsWith("image/") ? "image" : t.startsWith("audio/") ? "audio" : t.startsWith("video/") ? "video" : t.startsWith("font/") ? "font" : t === "application/pdf" ? "pdf" : "other"; };

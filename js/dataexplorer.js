@@ -75,14 +75,10 @@ export const fmt = (x) => (Number.isFinite(x) ? x.toLocaleString("en-US", { maxi
 const csvCell = (v) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 export const toCsv = (columns, rows) => [columns, ...rows].map((r) => r.map((v) => csvCell(String(v ?? ""))).join(",")).join("\n") + "\n";
 
-export function showDataExplorer(A, path = A.currentPath()) {
-  const { h, toast } = A;
-  if (!path || !/\.(csv|tsv|json|jsonl|ndjson|geojson)$/i.test(path)) return toast("Open a CSV, TSV, JSON or JSON Lines file first", "info");
-  const loaded = loadTable(A.textOf(path) || "", path);
-  if (loaded.error) return toast(loaded.error, "warn", 6000);
-  const columns = loaded.columns; let rows = loaded.rows, capped = false;
-  if (rows.length > MAX_ROWS) { rows = rows.slice(0, MAX_ROWS); capped = true; }
-  if (!rows.length) return toast("There are no rows in this file", "info");
+/** The explorer itself, as an element to put anywhere: { el, exportCsv, exportJson, rows }. Needs at least one row. */
+export function createExplorer(A, { columns, rows, name = "data", capped = false }) {
+  const { h } = A;
+  const path = name;
   const C = columns.length, R = rows.length;
   // column types and number values
   const cols = columns.map((name, j) => {
@@ -209,8 +205,9 @@ export function showDataExplorer(A, path = A.currentPath()) {
 
   /* ---- events ---- */
   let t = null; const later = (fn) => { clearTimeout(t); t = setTimeout(fn, 140); };
-  search.addEventListener("input", () => later(() => { state.search = search.value; refresh(); }));
-  filterRow.addEventListener("input", (e) => { const j = +e.target.dataset.j; later(() => { state.filters[j] = e.target.value; state.preds[j] = compileFilter(e.target.value, cols[j].numeric); e.target.classList.toggle("bad", !!state.preds[j]?.bad); refresh(); }); });
+  // the change is noted at once; only drawing the table waits, so two quick edits never lose one
+  search.addEventListener("input", () => { state.search = search.value; later(refresh); });
+  filterRow.addEventListener("input", (e) => { const j = +e.target.dataset.j; state.filters[j] = e.target.value; state.preds[j] = compileFilter(e.target.value, cols[j].numeric); e.target.classList.toggle("bad", !!state.preds[j]?.bad); later(refresh); });
   nameRow.addEventListener("click", (e) => {
     const th = e.target.closest("th[data-j]"); if (!th) return; const j = +th.dataset.j;
     state.sel = j; state.tab = "profile";
@@ -225,11 +222,27 @@ export function showDataExplorer(A, path = A.currentPath()) {
   const exportCsv = () => { const name = path.split("/").pop().replace(/\.[^.]+$/, "") + (view.length < R ? "-filtered" : "") + ".csv"; A.downloadBlob(new Blob([toCsv(columns, view.map((i) => rows[i]))], { type: "text/csv" }), name); };
   const exportJson = () => { A.downloadBlob(new Blob([JSON.stringify(view.map((i) => Object.fromEntries(columns.map((c, j) => [c, cols[j].numeric && rows[i][j] !== "" ? cols[j].nums[i] : rows[i][j]]))), null, 2)], { type: "application/json" }), path.split("/").pop().replace(/\.[^.]+$/, "") + ".json"); };
 
-  A.openModal(h("div", { class: "modal de-modal" },
-    h("div", { class: "modal-head" }, `Data explorer: ${path}`),
-    h("div", { class: "modal-body de-body" },
-      h("div", { class: "de-bar-top" }, search, info, h("span", { class: "de-spacer" }), h("button", { class: "btn sm", onclick: clear }, "Clear filters")),
-      h("div", { class: "de-main" }, grid, h("div", { class: "de-right" }, h("div", { class: "de-tabs" }, tabProfile, tabGroup), side))),
-    h("div", { class: "modal-foot" }, h("span", { class: "muted small rp-hint" }, "Click a column name to sort and profile it. Filters: >5  1..9  =exact  !not  /regex/  empty"), h("button", { class: "btn", onclick: exportJson }, "Export as JSON"), h("button", { class: "btn", onclick: exportCsv }, "Export as CSV"), h("button", { class: "btn primary", onclick: () => A.closeModal() }, "Close"))));
+  const el = h("div", { class: "de-inner" },
+    h("div", { class: "de-bar-top" }, search, info, h("span", { class: "de-spacer" }), h("button", { class: "btn sm", onclick: clear }, "Clear filters")),
+    h("div", { class: "de-main" }, grid, h("div", { class: "de-right" }, h("div", { class: "de-tabs" }, tabProfile, tabGroup), side)));
+  new ResizeObserver(() => { if (grid.clientHeight) renderRows(); }).observe(grid);
   refresh();
+  return { el, columns, exportCsv, exportJson, get rows() { return rows.length; }, view: () => view.map((i) => rows[i]) };
+}
+
+export function showDataExplorer(A, path = A.currentPath()) {
+  const { h, toast } = A;
+  if (!path || !/\.(csv|tsv|json|jsonl|ndjson|geojson)$/i.test(path)) return toast("Open a CSV, TSV, JSON or JSON Lines file first", "info");
+  const loaded = loadTable(A.textOf(path) || "", path);
+  if (loaded.error) return toast(loaded.error, "warn", 6000);
+  let rows = loaded.rows, capped = false;
+  if (rows.length > MAX_ROWS) { rows = rows.slice(0, MAX_ROWS); capped = true; }
+  if (!rows.length) return toast("There are no rows in this file", "info");
+  const ex = createExplorer(A, { columns: loaded.columns, rows, name: path, capped });
+  {
+    A.openModal(h("div", { class: "modal de-modal" },
+    h("div", { class: "modal-head" }, `Data explorer: ${path}`),
+    h("div", { class: "modal-body de-body" }, ex.el),
+    h("div", { class: "modal-foot" }, h("span", { class: "muted small rp-hint" }, "Click a column name to sort and profile it. Filters: >5  1..9  =exact  !not  /regex/  empty"), h("button", { class: "btn", title: "Ask questions of this table with SQL", onclick: () => { A.closeModal(); A.queryTable?.(path); } }, "Query with SQL"), h("button", { class: "btn", onclick: ex.exportJson }, "Export as JSON"), h("button", { class: "btn", onclick: ex.exportCsv }, "Export as CSV"), h("button", { class: "btn primary", onclick: () => A.closeModal() }, "Close"))));
+  }
 }

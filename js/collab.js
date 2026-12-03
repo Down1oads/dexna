@@ -404,6 +404,8 @@ export function createCollab(A) {
       for (const [p, bytes] of Object.entries(A.assetFiles?.() || {})) if (bytes?.length <= MAX_ASSET) assets.set(p, toB64(bytes));
       for (const k of SHARED_KEYS) if (A.project[k] !== undefined) meta.set(k, JSON.stringify(A.project[k]));
       meta.set("docId", S.docId);
+      const cm = S.doc.getMap("comments");
+      for (const [id, c] of Object.entries(A.project.comments || {})) cm.set(id, JSON.stringify(c));
     }, LOCAL);
     if (relay) {
       relay.on("OFFER", (src, p) => onOffer(src, { ...p, via: "relay" })).on("CANDIDATE", onCandidate).on("LEAVE", (src) => { const p = S?.peers.get(src); if (p) peerGone(p); }).on("CLOSED", () => reopenRelay());
@@ -809,11 +811,13 @@ export function createCollab(A) {
       }
       S.lastMeta = {};
       applyMeta([...metaMap.keys()], fresh);
+      A.project.comments = {}; for (const [k, v] of fresh.getMap("comments").entries()) { try { A.project.comments[k] = JSON.parse(v); } catch (_) {} }
       const bins = {}; for (const [k, b64] of fresh.getMap("assets").entries()) bins[k] = fromB64(b64);
       if (Object.keys(bins).length) { S.applying = true; try { A.addAssets(bins); } finally { S.applying = false; } }
       S.bound = false;
     }
     S.docId = m.docId; S.joining = false; S.status = "";
+    A.comments?.().refreshAll();
     setReadOnly(!m.edit, false);
     if (!S.bound) bindDoc();
     attach(); ui(); renderChat();
@@ -828,6 +832,14 @@ export function createCollab(A) {
     const doc = S.doc, files = doc.getMap("files"), assets = doc.getMap("assets"), meta = doc.getMap("meta");
     Object.assign(S, { files, assets, meta });
     S.lastMeta ||= {}; for (const k of SHARED_KEYS) S.lastMeta[k] = meta.get(k);
+    const cmap = doc.getMap("comments"); S.cmap = cmap; S.lastComments = {};
+    for (const [k, v] of cmap.entries()) { try { S.lastComments[k] = csig(JSON.parse(v)); } catch (_) {} }
+    cmap.observe((ev, tr) => {
+      if (tr.origin === LOCAL || !S || S.doc !== doc || A.project?.id !== S.projectId) return;
+      A.project.comments ||= {};
+      for (const k of ev.keysChanged) { const v = cmap.get(k); if (v === undefined) { delete A.project.comments[k]; delete S.lastComments[k]; } else { try { const c = JSON.parse(v); A.project.comments[k] = c; S.lastComments[k] = csig(c); } catch (_) {} } }
+      A.persist(); A.comments?.().refreshAll(); A.refreshCommentsUi?.();
+    });
     doc.on("update", (u, origin) => {
       if (!S || S.doc !== doc) return;
       if (origin === LOCAL) { if (isHost()) for (const p of active()) sendUpdate(p, u); else if (S.hostPeer) sendUpdate(S.hostPeer, u); }
@@ -861,6 +873,14 @@ export function createCollab(A) {
   }
   /** What changed here only because of someone else's edit (breakpoints moving down a line, say) is not news. */
   function absorb() { if (!S?.lastMeta) return; for (const k of SHARED_KEYS) S.lastMeta[k] = A.project[k] === undefined ? undefined : JSON.stringify(A.project[k]); }
+  const csig = (c) => JSON.stringify({ ...c, line: 0 }); // a comment moving to another line is not a change worth sending
+  /** Comments added, changed or removed here go to everyone. */
+  function syncComments() {
+    if (!S?.cmap) return;
+    const mine = A.project.comments || {};
+    for (const [id, c] of Object.entries(mine)) { const sg = csig(c); if (S.lastComments[id] !== sg) { S.lastComments[id] = sg; S.cmap.set(id, JSON.stringify(c)); } }
+    for (const id of [...S.cmap.keys()]) if (!mine[id]) { S.cmap.delete(id); delete S.lastComments[id]; }
+  }
   function applyMeta(keys, doc = S.doc) {
     const meta = doc.getMap("meta"); let any = false;
     S.applying = true;
@@ -914,6 +934,7 @@ export function createCollab(A) {
         for (const p of [...S.files.keys()]) if (mine[p] == null) S.files.delete(p);
         for (const [p, b] of Object.entries(bins)) if (!S.assets.has(p)) { if (b.length <= MAX_ASSET) S.assets.set(p, toB64(b)); else big = p; }
         for (const p of [...S.assets.keys()]) if (!bins[p]) S.assets.delete(p);
+        syncComments();
         for (const k of SHARED_KEYS) {
           const v = proj[k] === undefined ? undefined : JSON.stringify(proj[k]);
           if (v !== S.lastMeta[k]) { S.lastMeta[k] = v; if (v === undefined) S.meta.delete(k); else S.meta.set(k, v); if (k === "github") setTimeout(renderRepo, 0); }

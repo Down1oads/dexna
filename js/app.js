@@ -28,6 +28,8 @@ import { showReplay } from "./replay.js";
 import { showTimeTravel } from "./timetravel.js";
 import { showDataExplorer } from "./dataexplorer.js";
 import { createCollab } from "./collab.js";
+import { showDatabase, queryTable, DB_RE } from "./database.js";
+import { createComments } from "./comments.js";
 import { createCodeTools } from "./codetools.js";
 import { assetStore, mimeOf, kindOf, isBinary, dataUrl, sizeLabel } from "./assets.js";
 import { createOffline } from "./offline.js";
@@ -123,6 +125,7 @@ const cursesView = createCursesView({ reply: (t) => kernel?.reply(t), host: () =
 let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templates, notes (plus.js)
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
+let comments = null; // review comments on lines (comments.js)
 let codeTools = null; // regex tester, JSON to types, unused code, align, number hover (codetools.js)
 let more = null; // back/forward, project symbols, shortcuts, themes, colour swatches (more.js)
 let power = null; // split editor, snippets, clipboard and local history, run on save (power.js)
@@ -172,6 +175,7 @@ const filesForPython = () => (assetBytes.size ? { ...project.files, ...Object.fr
 function openAsset(path) {
   const meta = project.assets?.[path];
   if (!meta) return;
+  if (DB_RE.test(path)) return showDatabase(API, path);
   const bytes = assetBytes.get(path), kind = kindOf(path), url = bytes ? dataUrl(bytes, mimeOf(path)) : null;
   const info = h("span", { class: "muted small" }, sizeLabel(meta.size));
   let body;
@@ -596,6 +600,7 @@ const persistProjectSoon = debounce(() => {
   if (meta) { meta.name = project.name; meta.updated = project.updated; }
   LS.set("projects", projectsIndex);
   LS.set("current", project.id);
+  comments?.onFilesChanged();
   extras?.onFilesChanged();
   power?.onFilesChanged();
   devtools?.onFilesChanged();
@@ -897,7 +902,7 @@ function createEditor() {
   });
   editor.onMouseLeave(() => hint.clear());
   editor.onMouseDown((e) => {
-    if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && currentPath() && e.event.leftButton) { // a right click opens the margin's menu instead
+    if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && currentPath() && e.event.leftButton && !e.target.element?.classList?.contains("dx-comment-glyph")) { // a right click opens the margin's menu instead
       toggleBreakpoint(currentPath(), e.target.position.lineNumber);
       hint.clear();
     }
@@ -970,6 +975,7 @@ function ensureModel(path) {
   extras?.onModelCreated(path);
   power?.onModelCreated(path);
   more?.onModelCreated(path);
+  comments?.onModelCreated(path);
   return m;
 }
 
@@ -1001,6 +1007,7 @@ function commitDirty() {
 function onModelChange(path, model, ev) {
   if (suppressModelEvents) return;
   collab?.onLocalChange(path, ev);
+  comments?.onContent(path);
   const before = project.files[path];
   project.files[path] = model.getValue();
   if (settings.autoSave === "delay" && (+settings.autoSaveDelay || 400) <= 400) persistProject();
@@ -1068,6 +1075,7 @@ async function loadProject(id) {
   more?.onProjectLoaded();
   devtools?.onProjectLoaded();
   collab?.onProjectLoaded(project.id);
+  comments?.onProjectLoaded();
   setTimeout(warmRuntimes, 1500); // after the project is on screen
   return true;
 }
@@ -1244,6 +1252,7 @@ function movePath(from, to, { updateRefs = true } = {}) {
     power?.onRename(a, b);
     plus?.onRename(a, b);
     more?.onRename(a, b);
+    comments?.onRename(a, b);
     if (project.entry === a) project.entry = b;
     project.open = project.open.map((o) => (o === a ? b : o));
     if (project.locked) project.locked = project.locked.map((o) => (o === a ? b : o));
@@ -4844,6 +4853,13 @@ const COMMANDS = [
   { id: "bp-log", label: "Add Logpoint…", cat: "Debug", run: () => editor && editBreakpoint(currentPath(), editor.getPosition().lineNumber, "log") },
   { id: "md-table", label: "Markdown: Format Table", cat: "Text", kb: "shift+alt+t", run: formatTableAtCursor },
   { id: "data-explorer", label: "Open in Data Explorer (CSV, TSV, JSON)", cat: "View", run: () => showDataExplorer(API) },
+  { id: "db-open", label: "Open Database (SQLite)…", cat: "View", run: () => {
+    const dbs = Object.keys(project.assets || {}).filter((p) => DB_RE.test(p));
+    if (!dbs.length) return toast("No database in this project yet. Upload a .db, .sqlite or .sqlite3 file (File > Upload Files), or use Query CSV or JSON with SQL.", "info", 7000);
+    if (dbs.length === 1) return showDatabase(API, dbs[0]);
+    quickPick({ placeholder: "Pick a database", source: (qq) => dbs.filter((p) => !qq || p.toLowerCase().includes(qq.toLowerCase())).map((p) => ({ label: p, run: () => showDatabase(API, p) })) });
+  } },
+  { id: "query-table", label: "Query CSV or JSON with SQL (SQLite)", cat: "View", run: () => queryTable(API) },
   { id: "project-map", label: "Project Map", cat: "View", run: () => showProjectMap(API) },
   { id: "history-replay", label: "Replay File History…", cat: "File", run: () => showReplay(API) },
   { id: "qr-code", label: "Show QR Code for Text or Link…", cat: "View", run: async () => { const sel = editor?.getModel() && !editor.getSelection().isEmpty() ? editor.getModel().getValueInRange(editor.getSelection()) : ""; const t = sel || (await promptDialog({ title: "QR code", message: "Any text or link, to open on a phone.", placeholder: "https://…", okLabel: "Show" })); if (t) showQr(t.trim()); } },
@@ -4931,6 +4947,10 @@ codeTools = createCodeTools(API);
 COMMANDS.push(...codeTools.commands);
 collab = createCollab(API);
 COMMANDS.push(...collab.commands);
+comments = createComments(API);
+COMMANDS.push(...comments.commands);
+API.comments = () => comments;
+API.refreshComments = () => { collab?.onFilesChanged(); };
 look = createLook(API);
 COMMANDS.push(...look.commands);
 plus = createPlus(API);
@@ -4970,6 +4990,7 @@ COMMANDS.push(...pro.commands);
 const github = createGitHub(API);
 API.githubPanel = () => github.panel();
 API.githubSignedIn = () => github.signedIn;
+API.queryTable = (p) => queryTable(API, p);
 API.commitDirty = () => commitDirty();
 API.showQr = (text, title) => showQr(text, title);
 API.runCommand = (id) => cmdById(id)?.run();
@@ -5098,10 +5119,10 @@ function quickOpen(prefix = "") {
 
 const MENUS = {
   File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "find-unused", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
+  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "find-unused", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
   Text: extras.textMenu,
   Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "-", "run-on-save"],
-  View: ["project-map", "data-explorer", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
+  View: ["project-map", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
   Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
 };
 function buildMenus() {
@@ -5319,6 +5340,7 @@ async function boot() {
   more.onEditorReady();
   codeTools.onEditorReady();
   collab.onEditorReady();
+  comments.onEditorReady();
   plus.onReady();
   tweaks.apply(); // again, now that every status bar item exists
   for (const id of ["html", "css"]) monaco.languages.onLanguage(id, () => loadEmmet(monaco, cfg.libs.emmet)); // Emmet, like VS Code
