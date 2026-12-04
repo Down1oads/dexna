@@ -8,7 +8,7 @@ export const EXPORT_KEYS = ["settings", "customThemes", "keybindings", "userSnip
 export function createTweaks(A) {
   const app = () => document.getElementById("app");
   const root = document.documentElement;
-  let cssEl = null, simplePanel = false;
+  let cssEl = null;
 
   /* ---------------- layout ---------------- */
   function apply() {
@@ -18,12 +18,6 @@ export function createTweaks(A) {
     a.classList.toggle("panel-right", s.panelSide === "right");
     a.classList.toggle("no-activitybar", !s.showActivityBar);
     a.classList.toggle("no-statusbar", !s.showStatusBar);
-    const was = a.classList.contains("simple");
-    a.classList.toggle("simple", !!s.simpleMode);
-    simpleBar(!!s.simpleMode);
-    // the output panel stays out of the way until you run something (or press Ctrl+J), and comes back as it was afterwards
-    if (s.simpleMode && !was) { simplePanel = !!A.layout.panelOpen; if (A.layout.panelOpen) A.runCommand?.("panel"); }
-    else if (!s.simpleMode && was && simplePanel && !A.layout.panelOpen) { simplePanel = false; A.runCommand?.("panel"); }
     root.dataset.density = s.density || "normal";
     root.style.setProperty("--ui-size", (+s.uiFontSize || 13) + "px");
     root.style.setProperty("--term-size", (+s.terminalFontSize || 13) + "px");
@@ -49,7 +43,7 @@ export function createTweaks(A) {
     if (s.customCss) { cssEl ||= document.head.appendChild(Object.assign(document.createElement("style"), { id: "user-css" })); cssEl.textContent = s.customCss; }
     else if (cssEl) cssEl.textContent = "";
   }
-  const LAYOUT = new Set(["simpleMode", "sidebarSide", "panelSide", "showActivityBar", "showStatusBar", "density", "uiFontSize", "terminalFontSize", "activityHidden", "customCss",
+  const LAYOUT = new Set(["sidebarSide", "panelSide", "showActivityBar", "showStatusBar", "density", "uiFontSize", "terminalFontSize", "activityHidden", "customCss",
     "tabStyle", "tabClose", "tabIcons", "tabWrap", "showTabs", "showBreadcrumbs", "runButtons", "statusHidden", "clock", "centered", "centeredWidth", "reduceMotion"]);
   function onSetting(key) {
     if (LAYOUT.has(key)) { apply(); window.dispatchEvent(new Event("resize")); }
@@ -180,33 +174,7 @@ export function createTweaks(A) {
     input.click();
   }
 
-  /* ---------------- simple mode: only the editor, everything by shortcut ---------------- */
-  function simpleBar(on) {
-    let b = document.getElementById("simple-bar");
-    if (!on) { b?.remove(); return; }
-    if (b) return;
-    b = Object.assign(document.createElement("button"), { id: "simple-bar", type: "button", title: "Show the keyboard shortcuts" });
-    const k = (A.commands().find((c) => c.id === "simple-shortcuts") || {}).kb;
-    b.append(Object.assign(document.createElement("span"), { textContent: "Shortcuts" }), Object.assign(document.createElement("kbd"), { textContent: k ? A.kbLabel(k) : "Ctrl+Alt+H" }));
-    b.onclick = showSimpleShortcuts;
-    document.body.append(b);
-  }
-  const SHORTCUT_GROUPS = [
-    ["Files", [[["quick-open"], "Open a file by name"], [["new-file"], "New file"], [["recent-files"], "Recent files"], [["save"], "Save"], [["close-tab"], "Close this file"], [["tab-reopen"], "Bring back a closed file"], [["nav-back", "nav-forward"], "Go back, go forward"]]],
-    ["Run", [[["run", "run2"], "Run"], [["stop"], "Stop"], [["debug"], "Debug"], [["panel", "panel2"], "Show or hide the output"]]],
-    ["Find and move", [[["find-files"], "Search in all files"], [["goto-line"], "Go to a line"], [["goto-symbol"], "Go to a function or class"], [null, "Find in this file", "Ctrl+F"], [null, "Replace", "Ctrl+H"]]],
-    ["Write", [[["format"], "Tidy up the code"], [null, "Undo", "Ctrl+Z"], [null, "Comment or uncomment a line", "Ctrl+/"], [null, "Select the next match", "Ctrl+D"], [null, "Move a line up or down", "Alt+Up / Alt+Down"], [["zoom-in", "zoom-out"], "Bigger and smaller text"], [["split"], "Two files side by side"], [["wrap"], "Wrap long lines"]]],
-    ["Everything else", [[["palette", "palette2"], "Every command, type to search"], [["settings"], "Settings"], [["zen"], "Zen mode, even less on screen"], [["simple-shortcuts"], "This list"], [["simple-mode"], "Leave simple mode"]]],
-  ];
-  function showSimpleShortcuts() {
-    const h = A.h, cmds = A.commands(), label = (ids, fixed) => (fixed ? fixed : ids.map((id) => cmds.find((c) => c.id === id)?.kb).filter(Boolean).map((k) => A.kbLabel(k)).join("  or  "));
-    A.openModal(h("div", { class: "modal ss-modal" }, h("div", { class: "modal-head" }, "Shortcuts", h("span", { class: "muted small" }, A.currentPath() ? `  ${A.currentPath()}` : "")),
-      h("div", { class: "modal-body ss-body" }, ...SHORTCUT_GROUPS.map(([g, rows]) => h("div", { class: "ss-group" }, h("div", { class: "ss-title" }, g), ...rows.map(([ids, text, fixed]) => h("div", { class: "ss-row" }, h("span", {}, text), h("kbd", {}, label(ids || [], fixed) || "-")))))),
-      h("div", { class: "modal-foot" }, A.settings.simpleMode ? h("button", { class: "btn", onclick: () => { A.closeModal(); A.setSetting("simpleMode", false); } }, "Leave simple mode") : h("button", { class: "btn", onclick: () => { A.closeModal(); A.setSetting("simpleMode", true); } }, "Turn on simple mode"), h("button", { class: "btn primary", onclick: () => A.closeModal() }, "Close"))));
-  }
   const commands = [
-    { id: "simple-mode", label: "Toggle Simple Mode (Only the Editor, Everything by Shortcut)", cat: "View", kb: "ctrl+alt+u", run: () => { const on = !A.settings.simpleMode; A.setSetting("simpleMode", on); A.toast(on ? "Simple mode. Ctrl+Alt+H shows the shortcuts, Ctrl+Alt+U leaves." : "Simple mode is off", "info", 3500); setTimeout(() => A.editor?.layout(), 60); } },
-    { id: "simple-shortcuts", label: "Show the Keyboard Shortcuts List (Simple Mode)", cat: "View", kb: "ctrl+alt+h", run: showSimpleShortcuts },
     { id: "layout-sidebar-side", label: "Move Side Bar Left/Right", cat: "View", run: () => A.setSetting("sidebarSide", A.settings.sidebarSide === "right" ? "left" : "right") },
     { id: "layout-panel-side", label: "Move Panel Bottom/Right", cat: "View", run: () => A.setSetting("panelSide", A.settings.panelSide === "right" ? "bottom" : "right") },
     { id: "layout-activitybar", label: "Toggle Activity Bar", cat: "View", run: () => A.setSetting("showActivityBar", !A.settings.showActivityBar) },
