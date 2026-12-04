@@ -84,7 +84,7 @@ const DEFAULT_SETTINGS = {
   theme: DEFAULT_DARK, darkTheme: DEFAULT_DARK, lightTheme: DEFAULT_LIGHT, fontSize: 14, fontLigatures: true, tabSize: 4, wordWrap: false, minimap: true,
   stickyScroll: true, renderWhitespace: "selection", lineLength: 88, formatOnSave: false,
   autoLint: true, autoInstall: true, clearOnRun: false, bracketColors: true, inlineplots: true, onlineRunners: false,
-  docstringStyle: "google", autoCheckpoint: false, numberHover: true, collabRelay: "", collabMailbox: "", collabTurn: "", runOnSave: false, localHistory: true, clipboardHistory: true, colorSwatches: true,
+  simpleMode: false, docstringStyle: "google", autoCheckpoint: false, numberHover: true, collabRelay: "", collabMailbox: "", collabTurn: "", runOnSave: false, localHistory: true, clipboardHistory: true, colorSwatches: true,
   bgEffect: "none", bgSolid: "#1e4fd8", bgIntensity: 60, bgSpeed: 40, glass: 70, glassBlur: false, bgImageBlur: 0, cursorEffect: "none", corners: "default",
   accentColor: "", uiFont: "plex", editorFont: "jetbrains", lineHeight: 0,
   sidebarSide: "left", panelSide: "bottom", showActivityBar: true, showStatusBar: true, density: "normal", uiFontSize: 13, fileIcons: "color", activityHidden: [],
@@ -932,6 +932,7 @@ function createEditor() {
   });
 
   runCellCommand = editor.addCommand(0, (_a, line, below) => runCell(line, below));
+  editor.addAction({ id: "dexna.shortcuts", label: "Keyboard Shortcuts", keybindings: [monaco.KeyMod.chord(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS)], run: () => showShortcuts() });
 }
 
 function uriFor(path) { return monaco.Uri.from({ scheme: "file", path: "/project/" + path }); }
@@ -4388,6 +4389,7 @@ const SETTINGS_SCHEMA = [
   { key: "statusHidden", cat: "Layout", label: "Status bar items", desc: "Untick the ones you do not want in the status bar.", type: "checks", items: () => tweaks.statusItems() },
   { key: "clock", cat: "Layout", label: "Clock", desc: "A clock in the status bar.", type: "select", options: [["off", "Off"], ["24", "24-hour"], ["12", "12-hour"]] },
   { key: "greetingName", cat: "Layout", label: "Your name", desc: "Shown in a greeting on the Home page, like \"Good morning, Sam\". Leave it empty for no greeting. It stays in this browser.", type: "text" },
+  { key: "simpleMode", cat: "Layout", label: "Simple mode", desc: "Only the editor, like Zen mode but it stays on: no title bar, tabs, side bar or status bar. Everything is a keyboard shortcut, and a Shortcuts button at the bottom lists them. Ctrl+Alt+U turns it on and off, and Ctrl+, opens Settings.", type: "bool" },
   { key: "customCss", cat: "Layout", label: "Your own CSS", desc: "Restyle anything. For example: #tabs { height: 30px } or .tab.active { font-weight: 600 }. Applied as you type; clear it to undo.", type: "css" },
   { key: "tabSize", cat: "Editor", label: "Indent size", desc: "Number of spaces a tab is worth.", type: "select", options: [[2, "2 spaces"], [4, "4 spaces"], [8, "8 spaces"]] },
   { key: "wordWrap", cat: "Editor", label: "Word wrap", desc: "Wrap long lines instead of scrolling sideways. Toggle with Alt+Z.", type: "bool" },
@@ -4419,7 +4421,7 @@ const SETTINGS_SCHEMA = [
   { key: "trimOnSave", cat: "Editor", label: "Trim trailing spaces on save", desc: "Remove spaces at the ends of lines when you press Ctrl+S.", type: "bool" },
   { key: "finalNewline", cat: "Editor", label: "End files with a newline on save", desc: "Make sure the file ends with exactly one empty line when you press Ctrl+S.", type: "bool" },
   { key: "vimMode", cat: "Editor", label: "Vim keys", desc: "Edit with Vim key bindings: modes, motions, operators, registers, macros, and :w to save. The mode shows in the status bar.", type: "bool" },
-  { key: "zenFullscreen", cat: "Editor", label: "Zen mode uses full screen", desc: "Also make the browser full screen in Zen mode (Ctrl+K Z).", type: "bool" },
+  { key: "zenFullscreen", cat: "Editor", label: "Zen mode uses full screen", desc: "Also make the browser full screen in Zen mode (Ctrl+Alt+Z).", type: "bool" },
   { key: "runOnSave", cat: "Editor", label: "Run on save", desc: "Run the file each time you press Ctrl+S.", type: "bool" },
   { key: "testsOnSave", cat: "Editor", label: "Run tests on save", desc: "Run the project's Python tests each time you press Ctrl+S in a Python file.", type: "bool" },
   { key: "updateRefs", cat: "Files", label: "Update references when moving files", desc: "When you rename or move a file, fix the places that point to it: <img src>, <link href>, CSS url(), Markdown links, JavaScript imports and Python imports.", type: "select", options: [["ask", "Ask each time"], ["always", "Always"], ["never", "Never"]] },
@@ -4919,7 +4921,8 @@ const COMMANDS = [
   { id: "panel", label: "Toggle Panel", cat: "View", kb: "ctrl+j", run: togglePanel },
   { id: "panel2", label: "Toggle Panel", kb: "ctrl+`", hidden: true, run: togglePanel },
   { id: "terminal", label: "Show Terminal", cat: "View", run: () => showPanel("terminal") },
-  { id: "console", label: "Focus Python Console", cat: "View", kb: "ctrl+shift+c", run: () => showPanel("console") },
+  { id: "console", label: "Focus Python Console", cat: "View", kb: "ctrl+alt+c", run: () => showPanel("console") },
+  { id: "console2", label: "Focus Python Console", kb: "ctrl+shift+c", hidden: true, run: () => showPanel("console") }, // Chrome keeps this one for its developer tools in some setups
   { id: "problems", label: "Show Problems", cat: "View", kb: "ctrl+shift+m", run: () => showPanel("problems") },
   { id: "variables", label: "Show Variables", cat: "View", run: () => showPanel("variables") },
   { id: "plots", label: "Show Plots", cat: "View", run: () => showPanel("plots") },
@@ -4930,7 +4933,7 @@ const COMMANDS = [
   { id: "zoom-out", label: "Decrease Font Size", cat: "View", kb: "ctrl+-", run: () => setSetting("fontSize", Math.max(10, settings.fontSize - 1)) },
   { id: "minimap", label: "Toggle Minimap", cat: "View", run: () => setSetting("minimap", !settings.minimap) },
   { id: "wrap", label: "Toggle Word Wrap", cat: "View", kb: "alt+z", run: () => setSetting("wordWrap", !settings.wordWrap) },
-  { id: "shortcuts", label: "Keyboard Shortcuts", cat: "Help", kb: "ctrl+k ctrl+s", run: () => showShortcuts() },
+  { id: "shortcuts", label: "Keyboard Shortcuts", cat: "Help", kb: "ctrl+alt+q", chords: ["ctrl+k ctrl+s"], run: () => showShortcuts() },
   { id: "language-guide", label: "Languages and Snippets", cat: "Help", run: () => showLanguageGuide() },
   { id: "about", label: "About Dexna", cat: "Help", run: () => showAbout() },
   { id: "fullscreen", label: "Toggle Full Screen (Ctrl+W closes editor tabs)", cat: "View", run: () => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.())?.catch?.(() => {}) },
@@ -5031,9 +5034,16 @@ const normKb = (kb) => { const parts = kb.split("+"); const key = parts.pop(); r
 const keymap = new Map();
 const kbOverrides = LS.get("keybindings", {}); // your own shortcuts: command id -> shortcut, or null for none
 for (const c of COMMANDS) { c.defaultKb = c.kb; if (Object.hasOwn(kbOverrides, c.id) && (kbOverrides[c.id] === null || /^[a-z0-9+`=,\-\\[\];'./]+$/.test(kbOverrides[c.id]))) c.kb = kbOverrides[c.id] || undefined; }
+/** Two-key shortcuts like Ctrl+K Z (a command's `chords`). They work anywhere in Dexna: the first key is kept from the browser,
+ * which would otherwise take Ctrl+K for its own search bar. In the editor itself, Monaco handles its own chords. */
+const chordMap = new Map(), chordFirsts = new Set();
+let chordWait = null, chordTimer = 0;
 function rebuildKeymap() {
-  keymap.clear();
-  for (const c of COMMANDS) if (c.kb && !c.kb.includes(" ")) keymap.set(normKb(c.kb), c);
+  keymap.clear(); chordMap.clear(); chordFirsts.clear();
+  for (const c of COMMANDS) {
+    if (c.kb && !c.kb.includes(" ")) keymap.set(normKb(c.kb), c);
+    for (const ch of c.chords || []) { const [a, b] = ch.split(" ").map(normKb); if (a && b) { chordMap.set(a + " " + b, c); chordFirsts.add(a); } }
+  }
 }
 rebuildKeymap();
 function setKeybinding(id, kb) {
@@ -5077,6 +5087,17 @@ window.addEventListener("keydown", (e) => {
   if (e.target.closest?.(".cur-screen") && combo !== "shift+f5") return;
   // notebook cells run with Shift/Ctrl/Alt+Enter themselves
   if (e.target.closest?.("#notebook") && ["shift+enter", "ctrl+enter", "alt+enter"].includes(combo)) return;
+  if (chordWait) {
+    const full = chordWait.key + " " + combo, inEditor = chordWait.editor; chordWait = null; clearTimeout(chordTimer);
+    if (inEditor) return; // the editor is in the middle of its own two-key shortcut: its second key is not ours (Ctrl+S here is not Save)
+    const cc = chordMap.get(full);
+    if (cc) { e.preventDefault(); e.stopPropagation(); cc.run(); return; }
+  } else if (chordFirsts.has(combo) && !e.target.matches?.("input:not(.stdin), textarea:not(.inputarea)")) {
+    const inEditor = !!editor?.hasTextFocus?.();
+    if (!inEditor) { e.preventDefault(); e.stopPropagation(); setStatusFlash(`${kbLabel(combo)} pressed, now the next key…`); } // the editor keeps the key itself, to carry on with its own chord
+    chordWait = { key: combo, editor: inEditor }; chordTimer = setTimeout(() => { chordWait = null; }, inEditor ? 5000 : 1800);
+    if (!inEditor) return;
+  }
   const cmd = keymap.get(combo);
   if (!cmd || (cmd.when && !cmd.when(e))) return;
   // let text fields keep their own editing shortcuts
@@ -5170,7 +5191,7 @@ function buildMenus() {
 
 /* ---------- Help: keyboard shortcuts, language guide, about ---------- */
 function showShortcuts(initialQuery = "") {
-  const fromCommands = (cats) => COMMANDS.filter((c) => c.kb && !c.hidden && cats.includes(c.cat)).map((c) => [c.label, c.kb]);
+  const fromCommands = (cats) => COMMANDS.filter((c) => c.kb && !c.hidden && cats.includes(c.cat)).map((c) => [c.label, c.chords?.length ? c.kb + " / " + c.chords.join(" / ") : c.kb]);
   const sections = [
     ["Run and debug", fromCommands(["Run", "Debug"])],
     ["Files and projects", fromCommands(["File"])],

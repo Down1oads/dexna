@@ -513,7 +513,7 @@ export function createExtras(A) {
   function toggleZen(on = !document.getElementById("app").classList.contains("zen")) {
     document.getElementById("app").classList.toggle("zen", on);
     if (on) {
-      toast("Zen mode. Press Esc twice, or Ctrl+K Z, to leave.", "info", 3000);
+      toast("Zen mode. Press Esc twice, or Ctrl+Alt+Z, to leave.", "info", 3000);
       if (A.settings.zenFullscreen && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
     } else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     setTimeout(() => { ed()?.layout(); ed()?.focus(); }, 50);
@@ -791,7 +791,7 @@ export function createExtras(A) {
     { id: "bm-clear", label: "Remove All Bookmarks", cat: "Go", run: clearBookmarks },
     { id: "todos", label: "Show TODOs", cat: "View", run: () => A.showPanel("todos") },
     { id: "code-image", label: "Save Code as Image…", cat: "File", run: codeImage },
-    { id: "zen", label: "Toggle Zen Mode", cat: "View", kb: "ctrl+k z", run: () => toggleZen() },
+    { id: "zen", label: "Toggle Zen Mode", cat: "View", kb: "ctrl+alt+z", chords: ["ctrl+k z"], run: () => toggleZen() },
     { id: "vim", label: "Toggle Vim Keys", cat: "Preferences", run: () => A.setSetting("vimMode", !A.settings.vimMode) },
     { id: "calc", label: "Calculator", cat: "Go", run: () => A.quickOpen("=") },
     { id: "stats", label: "Project Statistics", cat: "View", run: showStats },

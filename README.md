@@ -163,7 +163,7 @@ Built with [WebLLM](https://github.com/mlc-ai/web-llm) and [Qwen2.5-Coder](https
 - **Project templates** (File > Save Project as Template): start new projects from your own setups. They appear on the Home page.
 - **Run on save** (Settings > Editor, or Run > Toggle Run on Save): Ctrl+S also runs the file. **Run tests on save** (Settings > Editor) runs the project's Python tests each time you save a Python file.
 - **Save code as an image** (File menu or right-click): a PNG of the selection or file in your theme's colours, to download or copy.
-- **Zen mode** (Ctrl+K Z): just the code, centred. Esc twice leaves.
+- **Zen mode** (Ctrl+Alt+Z, or Ctrl+K Z): just the code, centred. Esc twice leaves.
 - **Regex Tester** (Edit menu): type a pattern and flags and see every match highlighted in your text (the selection, or the file), with each group and named group listed, and a live preview of a replacement (`$1`, `$<name>`). Errors in the pattern show as you type. Copy it as `/pattern/flags` or send it to the editor's Find.
 - **Convert JSON to Types** (Edit menu): turns selected JSON (or a `.json` file) into TypeScript interfaces, Python dataclasses or TypedDicts, Go structs, Rust serde structs or a JSON Schema. Keys missing from some array items become optional, mixed values become unions, and nested objects get their own named types. Insert it, copy it or save it as a new file.
 - **Find Unused Code and Files** (Edit menu): lists functions, classes and variables that are defined and never mentioned again anywhere in the project, and files nothing links to or imports. Click one to jump to it.
@@ -186,6 +186,8 @@ Built with [WebLLM](https://github.com/mlc-ai/web-llm) and [Qwen2.5-Coder](https
 - **HTML check** (View menu): looks for accessibility and SEO problems in a page (or every page): images without alt text, form fields without labels, links and buttons with no text, heading levels that skip, duplicate ids, links to ids that do not exist, `target="_blank"` without `rel="noopener"`, a missing page title, language or viewport, and more. They are listed with a jump to the line and marked in the editor too.
 - **Export Web Page as a Single HTML File** (View menu): puts a page's style sheets, scripts and images (and the images and imports its styles use) inside one HTML file that works anywhere on its own, and tells you about anything it could not put inside, such as a module that imports other files.
 - **Find Unused CSS Classes and Ids** (View menu): lists the classes and ids in your style sheets that no page or script mentions, with their lines.
+- **Simple mode** (Settings > Layout, or Ctrl+Alt+U): only the editor, like Zen mode but it stays on: no title bar, tabs, side bar, activity bar or status bar, and the output panel only appears when you run something. Everything is a keyboard shortcut, and a **Shortcuts** button at the bottom (or Ctrl+Alt+H) lists them. Ctrl+Alt+U leaves it.
+- **Shortcuts the browser cannot take**: two-key shortcuts like Ctrl+K Z now work anywhere in Dexna (the browser no longer gets the Ctrl+K), and the ones Chrome or a Chromebook may keep for itself have plain alternatives: Zen mode is Ctrl+Alt+Z, Keyboard Shortcuts is Ctrl+Alt+Q, and the Python console is Ctrl+Alt+C. Any shortcut can be changed in the Keyboard Shortcuts list.
 - **Project Map** (View menu): every file as a dot (coloured by language, sized by length) and an arrow for each import, link, style sheet, script and image one file uses from another, Python imports included. Hover a file to light up its links, click to open it, scroll to zoom, drag to move; files linked to nothing are listed.
 - **Replay File History** (File menu): plays back a file's Local History versions one after another, lighting up what each version added or changed. Drag the slider or use the arrow keys, pick the speed, and restore any version.
 - **QR codes**: the Share dialog makes a QR code of the project link (and offers a short `?github=` link for projects on GitHub), to open it on a phone; **Show QR Code** does the same for any selected text or link.
@@ -317,7 +319,7 @@ After you have opened Dexna once, it works without a connection: its own files, 
 | Paste from clipboard history | Ctrl+Shift+Alt+V |
 | Markdown preview | Ctrl+Shift+V |
 | Toggle bookmark / next / previous | Ctrl+Alt+K / Ctrl+Alt+L / Ctrl+Alt+J |
-| Zen mode | Ctrl+K Z |
+| Zen mode | Ctrl+Alt+Z (or Ctrl+K Z) |
 | Reopen closed tab | Alt+Shift+T |
 | Recent files | Ctrl+E |
 | Surround with | Ctrl+Alt+S |
