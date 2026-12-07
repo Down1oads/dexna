@@ -19,6 +19,8 @@ export const STARTERS = {
   typescript: L("console.log('Hello world');", "@@"), // Visual Studio: TypeScript Node.js Console App
   lua: L('print("Hello, world!")', "@@"),
   sql: L("-- A fresh in-memory SQLite database is created every time you run this file.", "SELECT 'Hello, world!' AS greeting;", "", "@@"),
+  batch: L("@echo off", "echo Hello, world!", "@@", "pause"),
+  brainfuck: L("Prints Hello World!", "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++.", "@@"),
   // Web page: VS Code's "!" (Emmet) HTML boilerplate, linked to a style sheet and a script
   web: L(
     "<!DOCTYPE html>",

@@ -2,7 +2,7 @@
 
 <h1 align="center">Dexna</h1>
 <p align="center"><b>A code editor and runner that lives entirely in your browser.</b><br>
-Write and run Python, JavaScript, TypeScript, Lua, SQL and web pages (HTML/CSS) on your device, plus 43 more languages online: C#, Java, C++, Go, Rust, Julia, Zig and more.<br>
+Write and run Python, JavaScript, TypeScript, Lua, SQL, Batch, Brainfuck and web pages (HTML/CSS, with game engine starters) on your device, plus 43 more languages online: C#, Java, C++, Go, Rust, Julia, Zig and more.<br>
 No install, no account.</p>
 
 ---
@@ -32,6 +32,8 @@ Your code never leaves the browser.
 | TypeScript | The editor's TypeScript compiler | Everything JavaScript has, plus live type checking. Type errors never block a run |
 | Lua 5.4 | wasmoon (WebAssembly) | Standard library and your own functions in completion, hover docs, parameter hints, syntax errors as you type, format (StyLua), snippets, outline. `require` between files |
 | SQL | SQLite (WebAssembly) | Keyword, function, table and column completion (from your own `CREATE TABLE`), hover docs, format (sql-formatter), snippets, outline |
+| Batch (`.bat`, `.cmd`) | A built-in interpreter | Highlighting, snippets, completion. `echo`, `set`, `set /a`, `set /p`, `if` (strings, numbers, `exist`, `defined`, `errorlevel`, `else`), `for` (lists, `/l`, `/f`, wildcards), `goto`, `call :label` and other `.bat` files, `shift`, `setlocal enabledelayedexpansion` (`!var!`), `%var:a=b%`, `%~dp0`, pipes, `&&`, `||`, redirects, `choice`, `find`, `findstr`, `sort`, `type`, `copy`, `dir`. Your project's files are the disk. `timeout` and `ping` waits are cut to a few seconds |
+| Brainfuck (`.bf`) | A built-in interpreter | Colored commands. 30,000 byte cells that grow, `,` reads from the input box, unmatched brackets are reported with their line |
 | HTML/CSS (web pages) | Your browser: a live preview beside the editor | HTML and CSS completion and formatting, **Emmet** like VS Code (`!` + Tab, `ul>li*3` + Tab), snippets. The page updates as you type, your CSS and script files are linked in, links between your pages work, `console.log` shows in the Terminal, `localStorage` is saved with the project. Libraries load from jsDelivr, unpkg or cdnjs |
 
 ### Online
@@ -187,6 +189,7 @@ Built with [WebLLM](https://github.com/mlc-ai/web-llm) and [Qwen2.5-Coder](https
 - **Export Web Page as a Single HTML File** (View menu): puts a page's style sheets, scripts and images (and the images and imports its styles use) inside one HTML file that works anywhere on its own, and tells you about anything it could not put inside, such as a module that imports other files.
 - **Find Unused CSS Classes and Ids** (View menu): lists the classes and ids in your style sheets that no page or script mentions, with their lines.
 - **Shortcuts the browser cannot take**: two-key shortcuts like Ctrl+K Z now work anywhere in Dexna (the browser no longer gets the Ctrl+K), and the ones Chrome or a Chromebook may keep for itself have plain alternatives: Zen mode is Ctrl+Alt+Z, Keyboard Shortcuts is Ctrl+Alt+Q, and the Python console is Ctrl+Alt+C. Any shortcut can be changed in the Keyboard Shortcuts list.
+- **Game engines** (Home page, under Game engines): six small finished games to read, change and play in the preview: Phaser 3, KAPLAY, p5.js, Three.js (ES modules and an import map), PixiJS and a plain-canvas Pong with no library. The engines load from jsDelivr like any library in a Dexna web page.
 - **Transform Selection** (Edit menu): pick an operation for the selected text, or the whole file if nothing is selected: colours to hex, rgb or hsl, px to rem and back, SHA-256 hash, sort CSS properties, Unix timestamps to dates, wrap or unwrap lines, make slugs, extract URLs, emails or numbers, turn a list into bullets, minify or pretty-print JSON, CSV to a Markdown table. One undo step.
 - **Class Diagram and Call Graph** (View menu): reads your Python files and draws every class with its methods, what it inherits from and what it holds, or which function calls which. Hover to light up links, click a box to open the code, filter, focus on one function, copy as Mermaid or download as SVG.
 - **Generate Tests for a Function** (Edit menu): puts the cursor in a Python function and it writes `test_` functions for it in `tests/test_<module>.py` (or next to the file): your docstring `>>>` examples become asserts, sample inputs come from type hints and defaults, and `raise` statements get a test to fill in. Running it again only adds what is missing.

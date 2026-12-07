@@ -12,6 +12,20 @@ const words = (s) => (s || "").split(/\s+/).filter(Boolean);
 /* Language definitions                                                */
 /* ------------------------------------------------------------------ */
 export const MODES = {
+  bat: {
+    keywords: "echo set if else for in do goto call exit shift setlocal endlocal pause rem not exist defined errorlevel equ neq lss leq gtr geq enabledelayedexpansion choice timeout title color cls type copy del move ren dir cd md rd start find findstr sort more",
+    builtins: "errorlevel random cd date time cmdcmdline",
+    snippets: [
+      S("echoff", "silence the script", "@echo off"),
+      S("if", "if / else", "if ${1:\"%var%\"==\"value\"} (\n\t${2:echo yes}\n) else (\n\t${0:echo no}\n)"),
+      S("for", "for each item", "for %%${1:i} in (${2:a b c}) do (\n\t${0:echo %%${1:i}}\n)"),
+      S("forl", "for a range of numbers", "for /l %%${1:i} in (${2:1},${3:1},${4:10}) do (\n\t${0:echo %%${1:i}}\n)"),
+      S("forf", "for each line of a file", "for /f \"tokens=1,2 delims=,\" %%${1:a} in (${2:file.csv}) do (\n\t${0:echo %%${1:a}}\n)"),
+      S("sub", "subroutine", "call :${1:name} ${2:arg}\ngoto :eof\n\n:${1:name}\n\t${0:echo %~1}\n\texit /b 0"),
+      S("setp", "ask the user", "set /p ${1:answer}=${2:Question? }"),
+      S("loop", "loop with a counter", "set /a ${1:n}=0\n:${2:loop}\nset /a ${1:n}+=1\n${0:echo %${1:n}%}\nif %${1:n}% LSS ${3:10} goto ${2:loop}"),
+    ],
+  },
   haskell: {
     mode: { line: "--", block: ["{-", "-}"], upperIsType: true, chars: true },
     keywords: "case class data default deriving do else foreign if import in infix infixl infixr instance let module newtype of then type where qualified as hiding forall",
@@ -510,6 +524,10 @@ function config(def) {
 /** Register colors, comment toggling, keyword completion and snippets for every language in MODES. */
 export function registerLanguageModes(monaco) {
   const L = monaco.languages;
+  // Brainfuck: the eight commands are colored, everything else is a comment
+  if (!L.getLanguages().some((l) => l.id === "brainfuck")) L.register({ id: "brainfuck", extensions: [".bf"], aliases: ["Brainfuck"] });
+  L.setMonarchTokensProvider("brainfuck", { tokenizer: { root: [[/[+-]+/, "number"], [/[<>]+/, "keyword"], [/[.,]/, "string"], [/[[\]]/, "delimiter.bracket"], [/[^+\-<>.,[\]]+/, "comment"]] } });
+  L.setLanguageConfiguration("brainfuck", { brackets: [["[", "]"]], autoClosingPairs: [{ open: "[", close: "]" }] });
   const K = L.CompletionItemKind;
   const known = new Set(L.getLanguages().map((l) => l.id));
   for (const [id, def] of Object.entries(MODES)) {

@@ -46,6 +46,7 @@ import { createOffline } from "./offline.js";
 import { THEMES, THEME_BY_ID, DEFAULT_DARK, DEFAULT_LIGHT, uiVars, ansiPalette, monacoTheme, registerCustomTheme } from "./themes.js";
 import { Terminal, setAnsiPalette } from "./terminal.js";
 import { EXAMPLES, BLANK } from "./examples.js";
+import { GAMES } from "./games.js";
 import { createZip, readZip } from "./zip.js";
 
 /* =====================================================================
@@ -781,11 +782,11 @@ function openLocation(file, line) {
 /* =====================================================================
  * Languages
  * ===================================================================== */
-const LANGS = { http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css",
+const LANGS = { http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck",
   yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini", cfg: "ini", sql: "sql", sh: "shell", xml: "xml", csv: "plaintext", txt: "plaintext" };
 // Languages Dexna can run. Python uses the main kernel; the rest run in a throwaway runner worker.
-const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web" };
-const RUN_LANG_NAME = { python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
+const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck" };
+const RUN_LANG_NAME = { batch: "Batch", brainfuck: "Brainfuck", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
 // Compiled languages run on a public online compiler (see js/online.js).
 for (const l of ONLINE_LANGS) { RUN_LANG_NAME[l.id] = l.name; for (const e of l.ext) { RUN_LANG[e] = l.id; if (!LANGS[e] || e === "sh") LANGS[e] = l.monaco; } }
 Object.assign(LANGS, { h: "c", hpp: "cpp", kts: "kotlin", htm: "html", f95: "fortran" });
@@ -1753,6 +1754,8 @@ const LANG_STARTS = [
   { id: "typescript", name: "TypeScript", ext: "ts", desc: "Static types and generics, checked as you type." },
   { id: "lua", name: "Lua", ext: "lua", desc: "A small, fast scripting language (Lua 5.4)." },
   { id: "sql", name: "SQL", ext: "sql", desc: "Query an in-memory SQLite database." },
+  { id: "batch", name: "Batch", ext: "bat", desc: "Windows .bat scripts: echo, set, if, for, goto, call." },
+  { id: "brainfuck", name: "Brainfuck", ext: "bf", desc: "Eight commands and a tape of cells. A puzzle language." },
   { id: "web", name: "HTML/CSS", ext: "html", file: "index.html", desc: "A web page with a live preview beside the editor." },
   { id: "csharp", name: "C#", ext: "cs", file: "Program.cs", online: true, desc: "Modern .NET: classes, LINQ, async." },
   { id: "java", name: "Java", ext: "java", file: "Main.java", online: true, desc: "JDK 17." },
@@ -1866,6 +1869,8 @@ function renderHome() {
     return h("button", { class: "ex-row", title: ex.desc, onclick: () => { createProject(ex); toast(`Opened ${ex.name}. Press F5 to run.`, "ok"); } },
       h("span", { class: "ex-name" }, ex.name), h("span", { class: "ex-meta" }, names.join(", ")));
   });
+  const gameRows = GAMES.map((g) => h("button", { class: "ex-row", title: g.desc, onclick: () => { createProject(g); toast(`Opened ${g.name}. Press F5 to play.`, "ok"); } },
+    h("span", { class: "ex-name" }, g.name), h("span", { class: "ex-meta" }, g.desc)));
   home.textContent = "";
   home.append(h("div", { class: "home-inner" },
     h("div", { class: "home-head" }, h("h1", {}, "Dexna"), h("p", { class: "home-sub" }, "Code editor and runner for the browser"),
@@ -1894,6 +1899,7 @@ function renderHome() {
         h("div", { class: "home-section" }, h("h2", {}, "New project"),
           h("h3", {}, "Runs on your device"), h("div", { class: "lang-list" }, localRows),
           h("h3", {}, "Runs online"), h("p", { class: "home-aside" }, "These compile on a public online service. Dexna asks before sending anything."), h("div", { class: "lang-list" }, onlineRows)),
+        h("div", { class: "home-section" }, h("h2", {}, "Game engines"), h("p", { class: "home-aside" }, "Small finished games to read, change and run. They play in the preview beside the editor."), h("div", { class: "ex-list" }, gameRows)),
         h("div", { class: "home-section" }, h("h2", {}, "Examples"), h("div", { class: "ex-list" }, exRows)))),
     h("p", { class: "home-note" }, "Python, JavaScript, TypeScript, Lua, SQL and web pages run on your device and your code stays in this browser. Online languages send the file you run to a public compiler, after you agree.")));
 }
@@ -1986,7 +1992,7 @@ async function openFile(key, { line, col = 1, focus = true, selectLen = 0 } = {}
   scheduleOutline();
 }
 
-const LANG_NAMES = { python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
+const LANG_NAMES = { bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
 const langName = (id) => LANG_NAMES[id] || MODES[id]?.name || (id ? id[0].toUpperCase() + id.slice(1) : "");
 
 const extTabs = [];
@@ -5244,6 +5250,8 @@ const GUIDE = [
   { id: "lua", name: "Lua", where: "device", notes: ["Lua 5.4 with require between your files and io.read for input", "Completion for the standard library and your own functions, hover docs, parameter hints", "Syntax errors as you type; format with StyLua"] },
   { id: "web", name: "HTML/CSS", where: "device", notes: ["Run shows the page beside the editor and updates it as you type; console output appears in the Terminal", "Your CSS and script files are linked in automatically; links between your pages work", "Emmet like in VS Code: ! then Tab for a new page, ul>li*3 then Tab, and so on", "Libraries from jsDelivr, unpkg or cdnjs load; localStorage works and is saved with the project"] },
   { id: "sql", name: "SQL", where: "device", notes: ["SQLite in memory; every run starts a fresh database and prints results as tables", "Completion for keywords, functions, and tables and columns from your own CREATE TABLE", "Format with sql-formatter"] },
+  { id: "batch", name: "Batch", where: "device", notes: ["Windows .bat and .cmd scripts run by a built-in interpreter: echo, set, set /a, set /p, if, for (also /l and /f), goto, call, shift, setlocal, pipes, redirects and more", "Your project's files are the disk: type, copy, dir, find and findstr work on them; call other .bat files", "timeout and ping waits are shortened to a few seconds"] },
+  { id: "brainfuck", name: "Brainfuck", where: "device", notes: ["The eight commands on a tape of 30,000 byte cells that grows; everything else in the file is a comment", ", reads from the box that asks for input; unmatched brackets are reported with their line"] },
   { id: "csharp", name: "C#", where: "online", notes: ["Modern .NET. Write bare statements, or a class with Main", "Format with clang-format"] },
   { id: "java", name: "Java", where: "online", notes: ["JDK 17. Bare statements work; the class with main can have any name", "Format with clang-format"] },
   { id: "c", name: "C", where: "online", notes: ["GCC 14. Bare statements work; common headers are included for you", "Format with clang-format"] },
@@ -5264,7 +5272,7 @@ function showLanguageGuide() {
     body.append(h("h3", {}, title));
     if (title.startsWith("Online")) body.append(h("p", { class: "muted small" }, "Also online, each with its own starter (Home > More...): " + ONLINE_LANGS.filter((o) => !GUIDE.some((g) => g.id === o.id)).map((o) => o.name).join(", ") + "."));
     for (const g of list) {
-      const snippets = (SNIPPETS[g.id] || MODES[g.id === "web" ? "html" : g.id]?.snippets || []).map((x) => x.label);
+      const snippets = (SNIPPETS[g.id] || MODES[g.id === "web" ? "html" : g.id === "batch" ? "bat" : g.id]?.snippets || []).map((x) => x.label);
       body.append(h("div", { class: "guide-item" },
         h("div", { class: "guide-head" }, h("span", { class: "lc-icon", html: fileIconSvg("x." + (LANG_STARTS.find((l) => l.id === g.id)?.ext || "txt")) }), h("b", {}, g.name)),
         h("ul", {}, g.notes.map((n) => h("li", {}, n))),
