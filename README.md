@@ -2,7 +2,7 @@
 
 <h1 align="center">Dexna</h1>
 <p align="center"><b>A code editor and runner that lives entirely in your browser.</b><br>
-Write and run Python, JavaScript, TypeScript, Lua (and LÖVE-style Lua games), SQL, PowerShell, Scheme, Forth, Batch, Brainfuck and web pages (HTML/CSS, with game engine starters) on your device, plus 43 more languages online: C#, Java, C++, Go, Rust, Julia, Zig and more.<br>
+Write and run Python, JavaScript, TypeScript, Lua (and LÖVE-style Lua games), SQL, PowerShell, Scheme, Forth, Logo, BASIC, Batch, Brainfuck and web pages (HTML/CSS, with game engine starters) on your device, plus 43 more languages online: C#, Java, C++, Go, Rust, Julia, Zig and more.<br>
 No install, no account.</p>
 
 ---
@@ -37,6 +37,8 @@ Your code never leaves the browser.
 | PowerShell (`.ps1`) | A built-in interpreter | Highlighting, snippets, completion. Variables and `"$interpolation"`, `$( )`, arrays, hashtables, `[PSCustomObject]`, pipelines (`Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, `Format-Table`), functions and `param()` blocks, `if`/`switch`/loops, `try`/`catch`/`finally`, `-eq -like -match -replace -split -join -f`, `[Math]`, `[string]`, `[datetime]`, `ConvertTo-Json`, `Read-Host`, `Get-Content` and friends over your project's files. Not a full PowerShell: no modules, classes or remoting |
 | Scheme (`.scm`, `.ss`) | A built-in interpreter | Highlighting, snippets, completion. `define`, `lambda`, `let` forms, named `let`, `do`, `cond`/`case`, quasiquote, `define-record-type`, `syntax-rules` macros, `call/cc` (escape only), `guard`, `delay` and streams, hash tables, strings, vectors, `load`. Tail calls are proper and deep recursion works. Numbers are floating point |
 | Forth (`.fth`, `.4th`) | A built-in interpreter | Highlighting, snippets. Stack words, math, `:` definitions, `IF`/`DO`/`BEGIN` loops (also at the top level), `CASE`, `VARIABLE`, `CONSTANT`, `VALUE`, `CREATE`/`ALLOT`, `."`, `S"`, `TYPE`, `.S`, `ASK` for input. 32-bit cells; no floating point, files or `DOES>` |
+| Logo (`.logo`, `.lg`) | A built-in interpreter, drawing in the web preview | Turtle graphics: `fd bk lt rt pu pd setpc setpensize setbg arc circle label filled home cs`, `repeat`, `if`/`ifelse`, `for`, `while`, `make`, `to ... end` with inputs, `output`/`stop`, recursion, lists, math. Replay and Skip under the picture. One turtle, no files or sound |
+| BASIC (`.bas` with line numbers) | A built-in interpreter | `PRINT`, `INPUT`, `IF/THEN/ELSE`, `FOR/NEXT`, `WHILE/WEND`, `GOTO`, `GOSUB`, `ON GOTO`, `DIM`, `DATA/READ`, `DEF FN`, string and math functions. A `.bas` file without line numbers still runs as FreeBASIC online. No graphics or sound |
 | LÖVE games (`main.lua`) | wasmoon, in the web preview | A Lua file that uses `love.load`, `love.update` and `love.draw` runs as a game on a canvas: `love.graphics` (shapes, text, images, transforms), `love.keyboard`, `love.mouse`, `love.timer`, `love.math`, `love.audio`, `love.window`, `love.filesystem`, `require`, `conf.lua`. Images and sounds come from your project. No canvases, shaders, `love.physics` or fonts from files |
 | HTML/CSS (web pages) | Your browser: a live preview beside the editor | HTML and CSS completion and formatting, **Emmet** like VS Code (`!` + Tab, `ul>li*3` + Tab), snippets. The page updates as you type, your CSS and script files are linked in, links between your pages work, `console.log` shows in the Terminal, `localStorage` is saved with the project. Libraries load from jsDelivr, unpkg or cdnjs |
 

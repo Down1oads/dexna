@@ -48,6 +48,7 @@ import { Terminal, setAnsiPalette } from "./terminal.js";
 import { EXAMPLES, BLANK } from "./examples.js";
 import { GAMES } from "./games.js";
 import { isLoveSource, isLoveAsset, lovePage } from "./love.js";
+import { runLogo, logoPage } from "./logo.js";
 import { createZip, readZip } from "./zip.js";
 
 /* =====================================================================
@@ -783,11 +784,11 @@ function openLocation(file, line) {
 /* =====================================================================
  * Languages
  * ===================================================================== */
-const LANGS = { http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck", ps1: "powershell", psm1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth",
+const LANGS = { http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck", ps1: "powershell", psm1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", logo: "logo", lg: "logo",
   yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini", cfg: "ini", sql: "sql", sh: "shell", xml: "xml", csv: "plaintext", txt: "plaintext" };
 // Languages Dexna can run. Python uses the main kernel; the rest run in a throwaway runner worker.
-const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth" };
-const RUN_LANG_NAME = { batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
+const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", logo: "logo", lg: "logo" };
+const RUN_LANG_NAME = { batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
 // Compiled languages run on a public online compiler (see js/online.js).
 for (const l of ONLINE_LANGS) { RUN_LANG_NAME[l.id] = l.name; for (const e of l.ext) { RUN_LANG[e] = l.id; if (!LANGS[e] || e === "sh") LANGS[e] = l.monaco; } }
 Object.assign(LANGS, { h: "c", hpp: "cpp", kts: "kotlin", htm: "html", f95: "fortran" });
@@ -795,7 +796,7 @@ const isOnline = (lang) => !!ONLINE_BY_ID[lang];
 const extOf = (p) => p.split(".").pop().toLowerCase();
 const textOf = (p) => models.get(p)?.getValue() ?? project?.files[p] ?? "";
 // .m is Objective-C or Octave: decided by the contents, like GitHub's Linguist does
-const runLangOf = (p) => (extOf(p) === "m" ? (isObjC(textOf(p)) ? "objc" : "octave") : RUN_LANG[extOf(p)] || null);
+const runLangOf = (p) => (extOf(p) === "m" ? (isObjC(textOf(p)) ? "objc" : "octave") : extOf(p) === "bas" && /^\s*\d+\s/.test(textOf(p)) ? "gwbasic" : RUN_LANG[extOf(p)] || null);
 const isRunnable = (p) => !!runLangOf(p);
 const langOf = (p) => {
   const assoc = settings.fileAssociations;
@@ -1757,6 +1758,8 @@ const LANG_STARTS = [
   { id: "sql", name: "SQL", ext: "sql", desc: "Query an in-memory SQLite database." },
   { id: "love", name: "LÖVE (Lua games)", ext: "lua", file: "main.lua", desc: "love.load, update and draw on a canvas, like the LÖVE engine." },
   { id: "powershell", name: "PowerShell", ext: "ps1", desc: "Variables, pipelines, functions and objects, on a built-in interpreter." },
+  { id: "logo", name: "Logo (turtle graphics)", ext: "logo", desc: "Move a turtle to draw. Loops, procedures and recursion make patterns." },
+  { id: "gwbasic", name: "BASIC (line numbers)", ext: "bas", desc: "10 PRINT, GOTO and friends, the way it was." },
   { id: "scheme", name: "Scheme", ext: "scm", desc: "A small Lisp: recursion, lists, closures and macros. Deep recursion is fine." },
   { id: "forth", name: "Forth", ext: "fth", desc: "Stack-based: words, loops and a data stack you can see." },
   { id: "batch", name: "Batch", ext: "bat", desc: "Windows .bat scripts: echo, set, if, for, goto, call." },
@@ -1997,7 +2000,7 @@ async function openFile(key, { line, col = 1, focus = true, selectLen = 0 } = {}
   scheduleOutline();
 }
 
-const LANG_NAMES = { scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
+const LANG_NAMES = { logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
 const langName = (id) => LANG_NAMES[id] || MODES[id]?.name || (id ? id[0].toUpperCase() + id.slice(1) : "");
 
 const extTabs = [];
@@ -2766,6 +2769,7 @@ async function runFile({ debug = false, stopOnEntry = false, path, mode = "run",
     if (mode !== "run") return toast(`${{ coverage: "Coverage", values: "Inline Values", trace: "Time Travel" }[mode] || "The profiler"} works with Python files only.`, "warn");
     if (lang === "web") return runWeb(path);
     if (lang === "lua") { const game = loveEntry(path); if (game) return runLove(game); }
+    if (lang === "logo") return runLogoFile(path);
     if (isOnline(lang)) return runOnlineFile(path, ONLINE_BY_ID[lang]);
     return runOther(path, lang);
   }
@@ -3217,6 +3221,13 @@ function showPreview(on) {
 }
 function refreshPreview({ announce = false, full = false } = {}) {
   if (!web.path || project.files[web.path] == null) return showPreview(false);
+  if (web.logo) {
+    web.mdLoaded = null;
+    $("#preview-title").textContent = "Logo: " + web.path;
+    web.html = web.logo;
+    $("#preview-frame").srcdoc = web.html;
+    return;
+  }
   if (web.love) {
     web.mdLoaded = null;
     $("#preview-title").textContent = "Game: " + web.path;
@@ -3269,6 +3280,7 @@ function loveEntry(path) {
   return isLoveSource(textOf(path)) ? path : null;
 }
 function runLove(entry) {
+  web.logo = null;
   showPanel("terminal");
   if (settings.clearOnRun) terminal.clear();
   terminal.separator(`Running the game ${entry} at ${new Date().toLocaleTimeString()}`);
@@ -3288,8 +3300,22 @@ function buildLovePage(entry) {
   }
   return lovePage({ files, assets, entry, wasmoon: cfg.libs.wasmoon });
 }
+function runLogoFile(path) {
+  showPanel("terminal");
+  if (settings.clearOnRun) terminal.clear();
+  terminal.separator(`Running ${path} (Logo) at ${new Date().toLocaleTimeString()}`);
+  const res = runLogo(textOf(path), { print: (t) => terminal.write(t) });
+  if (res.error) terminal.write(`Error: ${res.error}\n`, "stderr");
+  const steps = res.ops.filter((o) => o.t === "l").length;
+  terminal.system(res.error ? "Stopped at the error. What was drawn so far is in the preview." : `Drew ${steps} line${steps === 1 ? "" : "s"}.`, "sys");
+  web.love = false; web.logo = logoPage({ ops: res.ops, bg: res.bg, title: path }); web.path = path;
+  setPreviewWidth();
+  showPreview(true);
+  refreshPreview({ announce: true });
+  $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(path)}</span>`;
+}
 function runWeb(path) {
-  web.love = false;
+  web.love = false; web.logo = null;
   showPanel("terminal");
   if (settings.clearOnRun) terminal.clear();
   terminal.separator(`Previewing ${path} at ${new Date().toLocaleTimeString()}`);
@@ -3301,7 +3327,7 @@ function runWeb(path) {
   $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(path)}</span>`;
 }
 function schedulePreview() {
-  if (!web.path || web.love) return; // a game restarts only when you press Run again
+  if (!web.path || web.love || web.logo) return; // a game restarts only when you press Run again
   clearTimeout(web.timer);
   web.timer = setTimeout(() => refreshPreview(), 450);
 }
@@ -5293,6 +5319,8 @@ const GUIDE = [
   { id: "sql", name: "SQL", where: "device", notes: ["SQLite in memory; every run starts a fresh database and prints results as tables", "Completion for keywords, functions, and tables and columns from your own CREATE TABLE", "Format with sql-formatter"] },
   { id: "powershell", name: "PowerShell", where: "device", notes: ["A built-in interpreter for everyday scripts: variables, string interpolation, arrays, hashtables, [PSCustomObject], pipelines, functions with param blocks, if/switch/loops and try/catch/finally", "Cmdlets: Write-Host (with colors), ForEach-Object, Where-Object, Select-Object, Sort-Object, Group-Object, Measure-Object, Format-Table, ConvertTo-Json, Read-Host, Get-Content and more over your project's files", "Not a full PowerShell: no modules, classes, remoting or .NET beyond Math, String, Convert, DateTime and a few more. Start-Sleep is capped at 3 seconds"] },
   { id: "love", name: "LÖVE (Lua games)", where: "device", notes: ["Write love.load, love.update(dt) and love.draw in main.lua; Run shows the game in the preview. Click it to give it the keyboard", "love.graphics (shapes, text, images, transforms), keyboard, mouse, timer, math, audio, window, filesystem; require between your files; conf.lua sets the window", "Images and sounds come from your project's files. Canvases, shaders, physics (love.physics) and fonts from files are not included"] },
+  { id: "logo", name: "Logo", where: "device", notes: ["Turtle graphics in the preview: fd, bk, lt, rt, pu, pd, setpc (names, numbers or [r g b] from 0 to 100), setpensize, setbg, arc, circle, label, filled, home, cs", "repeat, if/ifelse, for, while, make, to ... end with inputs, output/stop, recursion, lists (first, butfirst, fput, item, count, foreach, map, filter), math and print", "The drawing replays when you press Run; Replay and Skip are under the picture. Not included: files, sound, turtle animation speed, multiple turtles"] },
+  { id: "gwbasic", name: "BASIC", where: "device", notes: ["Line-numbered BASIC: PRINT (; , TAB), INPUT, LET, IF/THEN/ELSE, FOR/NEXT/STEP, WHILE/WEND, GOTO, GOSUB/RETURN, ON GOTO, DIM, DATA/READ, DEF FN, string and math functions", "A .bas file whose lines start with numbers runs here; other .bas files run as FreeBASIC online", "No graphics, sound or file commands (COLOR, LOCATE and SCREEN are ignored)"] },
   { id: "scheme", name: "Scheme", where: "device", notes: ["A built-in Scheme (R7RS flavoured): define, lambda, let forms, named let, do, cond/case, quasiquote, define-record-type, syntax-rules macros, call/cc (escape only), guard, delay/streams, hash tables, strings, vectors", "Tail calls are proper and deep non-tail recursion does not overflow; a runaway program is stopped after a while", "Numbers are floating point (no exact fractions or big integers); load pulls in other files of the project; read-line needs Full mode"] },
   { id: "forth", name: "Forth", where: "device", notes: ["A built-in Forth with 32-bit cells: stack words, math and logic, : ; definitions, IF/ELSE/THEN, DO/LOOP/+LOOP, BEGIN/UNTIL/WHILE/REPEAT, CASE, VARIABLE, CONSTANT, VALUE, CREATE/ALLOT, ., .\" S\" TYPE, .S", "Loops and IF also work directly at the top level, and an error shows the stack", "ASK reads a line at the top level; no file words, floating point or DOES>"] },
   { id: "batch", name: "Batch", where: "device", notes: ["Windows .bat and .cmd scripts run by a built-in interpreter: echo, set, set /a, set /p, if, for (also /l and /f), goto, call, shift, setlocal, pipes, redirects and more", "Your project's files are the disk: type, copy, dir, find and findstr work on them; call other .bat files", "timeout and ping waits are shortened to a few seconds"] },

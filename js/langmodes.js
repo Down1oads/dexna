@@ -12,6 +12,18 @@ const words = (s) => (s || "").split(/\s+/).filter(Boolean);
 /* Language definitions                                                */
 /* ------------------------------------------------------------------ */
 export const MODES = {
+  logo: {
+    mode: { line: ";" },
+    keywords: "to end repeat if ifelse for while until make local output op stop",
+    builtins: "forward fd back bk left lt right rt penup pu pendown pd home clearscreen cs setpos setxy setheading setpencolor setpc setpensize setbg hideturtle showturtle label arc circle filled print show type sum difference product quotient remainder sqrt sin cos random item first butfirst last butlast count list fput lput word sentence foreach map filter repcount",
+    snippets: [
+      S("to", "procedure", "to ${1:name} ${2::size}\n  ${0}\nend"),
+      S("repeat", "repeat", "repeat ${1:4} [${0}]"),
+      S("square", "draw a square", "repeat 4 [fd ${1:100} rt 90]"),
+      S("ifelse", "ifelse", "ifelse ${1::x > 0} [${2}] [${0}]"),
+      S("for", "for", "for [${1:i} 1 ${2:10}] [${0}]"),
+    ],
+  },
   scheme: {
     mode: { line: ";", block: ["#|", "|#"], lisp: true },
     keywords: "define lambda let let* letrec letrec* if cond case else and or not when unless do begin set! quote quasiquote unquote delay force guard raise define-record-type define-syntax syntax-rules let-values receive cons-stream assert",
@@ -566,6 +578,17 @@ export function registerLanguageModes(monaco) {
   if (!L.getLanguages().some((l) => l.id === "brainfuck")) L.register({ id: "brainfuck", extensions: [".bf"], aliases: ["Brainfuck"] });
   L.setMonarchTokensProvider("brainfuck", { tokenizer: { root: [[/[+-]+/, "number"], [/[<>]+/, "keyword"], [/[.,]/, "string"], [/[[\]]/, "delimiter.bracket"], [/[^+\-<>.,[\]]+/, "comment"]] } });
   L.setLanguageConfiguration("brainfuck", { brackets: [["[", "]"]], autoClosingPairs: [{ open: "[", close: "]" }] });
+  // Logo has no built-in Monaco language: color comments, :variables, "words and numbers
+  if (!L.getLanguages().some((l) => l.id === "logo")) L.register({ id: "logo", extensions: [".logo", ".lg"], aliases: ["Logo"] });
+  L.setMonarchTokensProvider("logo", {
+    ignoreCase: true,
+    tokenizer: { root: [
+      [/;.*$/, "comment"], [/:[A-Za-z_][\w.]*/, "variable"], [/"[^\s\[\]()]*/, "string"],
+      [/\b(to|end|repeat|if|ifelse|for|while|until|make|local|output|op|stop|foreach|map|filter)\b/, "keyword"],
+      [/\b\d+(\.\d+)?\b/, "number"], [/[\[\]]/, "delimiter.bracket"],
+    ] },
+  });
+  L.setLanguageConfiguration("logo", { comments: { lineComment: ";" }, brackets: [["[", "]"], ["(", ")"]], autoClosingPairs: [{ open: "[", close: "]" }, { open: "(", close: ")" }] });
   // Forth: comments, strings, numbers, control words and defining words
   if (!L.getLanguages().some((l) => l.id === "forth")) L.register({ id: "forth", extensions: [".fth", ".4th", ".forth"], aliases: ["Forth"] });
   L.setMonarchTokensProvider("forth", {
