@@ -12,6 +12,19 @@ const words = (s) => (s || "").split(/\s+/).filter(Boolean);
 /* Language definitions                                                */
 /* ------------------------------------------------------------------ */
 export const MODES = {
+  powershell: {
+    keywords: "if elseif else switch while do until for foreach in function filter param begin process end return break continue throw try catch finally exit trap",
+    builtins: "Write-Host Write-Output Write-Error Write-Warning Read-Host ForEach-Object Where-Object Select-Object Sort-Object Group-Object Measure-Object Format-Table Format-List Out-String Out-Null Get-Date Get-Random Get-Content Set-Content Add-Content Test-Path Get-ChildItem Remove-Item New-Item Copy-Item Move-Item ConvertTo-Json ConvertFrom-Json Start-Sleep Join-Path Split-Path Get-Variable Set-Variable Invoke-Expression",
+    snippets: [
+      S("foreach", "foreach loop", "foreach ($${1:item} in $${2:items}) {\n\t${0}\n}"),
+      S("function", "function with params", "function ${1:Get-Thing} {\n\tparam(\n\t\t[string]$${2:Name}\n\t)\n\t${0}\n}"),
+      S("if", "if / else", "if (${1:$x -gt 0}) {\n\t${2}\n} else {\n\t${0}\n}"),
+      S("trycatch", "try / catch / finally", "try {\n\t${1}\n} catch {\n\tWrite-Host \"Error: $_\"\n} finally {\n\t${0}\n}"),
+      S("pipe", "filter and transform", "$${1:items} | Where-Object { $_ ${2:-gt} ${3:0} } | ForEach-Object { ${0:$_} }"),
+      S("obj", "custom object", "[PSCustomObject]@{\n\t${1:Name} = ${2:'value'}\n}"),
+      S("switch", "switch", "switch ($${1:value}) {\n\t${2:'a'} { ${3} }\n\tdefault { ${0} }\n}"),
+    ],
+  },
   bat: {
     keywords: "echo set if else for in do goto call exit shift setlocal endlocal pause rem not exist defined errorlevel equ neq lss leq gtr geq enabledelayedexpansion choice timeout title color cls type copy del move ren dir cd md rd start find findstr sort more",
     builtins: "errorlevel random cd date time cmdcmdline",
