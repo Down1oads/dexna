@@ -1,6 +1,6 @@
 // Code Health: which functions are the most complicated (cyclomatic complexity, length, nesting) and which
 // blocks of code are copied in more than one place. Pure functions on text, exported for tests, and a report window.
-import { pyCode } from "./refactor.js";
+import { pyCode, defSignature } from "./refactor.js";
 
 const PY = /\.pyi?$/i, JS = /\.(m?js|cjs|jsx|ts|tsx)$/i;
 export const isCode = (p) => PY.test(p) || JS.test(p);
@@ -30,14 +30,13 @@ export function analyzeFunctions(path, text) {
     const code = pyCode(text).split("\n");
     for (let i = 0; i < lines.length; i++) {
       const m = /^(\s*)(async\s+)?def\s+([A-Za-z_]\w*)/.exec(code[i]); if (!m) continue;
-      const ind = indentOf(lines[i]); let end = i, sigEnd = i;
-      for (let k = i; k < Math.min(lines.length, i + 40); k++) { sigEnd = k; if (/:\s*$/.test(code[k].trimEnd())) break; }
+      const ind = indentOf(lines[i]), ds = defSignature(code, i), sigEnd = ds.end; let end = sigEnd;
       for (let k = sigEnd + 1; k < lines.length; k++) { if (!blank(lines[k]) && indentOf(lines[k]) <= ind) break; if (!blank(lines[k])) end = k; }
-      const body = code.slice(sigEnd + 1, end + 1);
+      const body = [...(ds.inline ? [ds.inline] : []), ...code.slice(sigEnd + 1, end + 1)];
       let depth = 0; const unit = (body.map((l) => (blank(l) ? 0 : indentOf(l))).filter((x) => x > ind).sort((a, b) => a - b)[0] || ind + 4) - ind || 4;
       for (const l of body) if (!blank(l)) depth = Math.max(depth, Math.round((indentOf(l) - ind) / unit) - 1);
       const flat = body.join("\n"), decisions = (flat.match(/\b(if|elif|for|while|except|and|or|case)\b/g) || []).length;
-      out.push({ path, name: m[3], line: i + 1, endLine: end + 1, length: end - sigEnd, complexity: 1 + decisions, depth });
+      out.push({ path, name: m[3], line: i + 1, endLine: end + 1, length: Math.max(1, end - sigEnd + (ds.inline ? 1 : 0)), complexity: 1 + decisions, depth });
     }
   } else if (JS.test(path)) {
     const code = jsCode(text), re = /(?:\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*\()|(?:\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=]+)?=>)|(?:^[ \t]*(?:static\s+|async\s+|get\s+|set\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^{]+)?\{)/gm;

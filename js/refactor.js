@@ -89,6 +89,20 @@ function lineFacts(line) {
   return { defs, reads: reads.filter((x) => !local.has(x) || defs.includes(x)), kind: "stmt" };
 }
 
+/** Where a def's signature ends: the line holding its colon (at bracket depth 0), and any code after that colon on the same line. */
+export function defSignature(code, i) {
+  let depth = 0;
+  for (let k = i; k < Math.min(code.length, i + 60); k++) {
+    const line = code[k];
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      if ("([{".includes(ch)) depth++; else if (")]}".includes(ch)) depth--;
+      else if (ch === ":" && depth === 0) return { end: k, inline: line.slice(c + 1).trim() };
+    }
+  }
+  return { end: i, inline: "" };
+}
+
 /** The def line (index) enclosing a line, and where its body ends; or null at module level. */
 export function enclosingDef(lines, idx) {
   let base = Infinity; for (let i = idx; i < lines.length && i <= idx; i++) if (!isBlank(lines[i])) base = indentOf(lines[i]);

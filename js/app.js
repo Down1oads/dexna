@@ -33,6 +33,9 @@ import { createComments } from "./comments.js";
 import { createCheckpoints } from "./checkpoints.js";
 import { createRefactor } from "./refactor.js";
 import { showHealth } from "./codehealth.js";
+import { createTransforms } from "./transforms.js";
+import { showDiagrams } from "./diagrams.js";
+import { createTestGen } from "./testgen.js";
 import { createRunHistory } from "./runhistory.js";
 import { createLineHistory } from "./linehistory.js";
 import { showJsonQuery } from "./jsonquery.js";
@@ -4875,6 +4878,8 @@ const COMMANDS = [
     quickPick({ placeholder: "Pick a database", source: (qq) => dbs.filter((p) => !qq || p.toLowerCase().includes(qq.toLowerCase())).map((p) => ({ label: p, run: () => showDatabase(API, p) })) });
   } },
   { id: "query-table", label: "Query CSV or JSON with SQL (SQLite)", cat: "View", run: () => queryTable(API) },
+  { id: "diagram-classes", label: "Show Class Diagram (Python)", cat: "View", run: () => showDiagrams(API, "classes") },
+  { id: "diagram-calls", label: "Show Call Graph (Python)", cat: "View", run: () => showDiagrams(API, "calls") },
   { id: "code-health", label: "Code Health: Complex Functions and Duplicate Code", cat: "View", run: () => showHealth(API) },
   { id: "find-cycles", label: "Find Circular Imports and Links", cat: "View", run: () => { const c = projectCycles(API); if (!c.length) return toast("No circular imports or links: no file depends on itself through others", "ok", 5000); toast(`${c.length} circular dependenc${c.length === 1 ? "y" : "ies"} found, shown in red on the map`, "warn", 5000); showProjectMap(API); } },
   { id: "project-map", label: "Project Map", cat: "View", run: () => showProjectMap(API) },
@@ -4971,7 +4976,9 @@ checkpoints = createCheckpoints(API);
 COMMANDS.push(...checkpoints.commands);
 refactor = createRefactor(API);
 COMMANDS.push(...refactor.commands);
-runHistory = createRunHistory(API);
+COMMANDS.push(...createTransforms(API).commands);
+COMMANDS.push(...createTestGen(API).commands);
+runHistory =createRunHistory(API);
 COMMANDS.push(...runHistory.commands);
 lineHistory = createLineHistory(API);
 COMMANDS.push(...lineHistory.commands);
@@ -5166,10 +5173,10 @@ function quickOpen(prefix = "") {
 
 const MENUS = {
   File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
+  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
   Text: extras.textMenu,
   Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "-", "run-on-save"],
-  View: ["project-map", "find-cycles", "code-health", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
+  View: ["project-map", "find-cycles", "diagram-classes", "diagram-calls", "code-health", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
   Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
 };
 function buildMenus() {
