@@ -1,7 +1,9 @@
-// Dexna runner worker: runs JavaScript, TypeScript (pre-compiled), Lua, SQL, Batch and Brainfuck.
+// Dexna runner worker: runs JavaScript, TypeScript (pre-compiled), Lua, SQL, Batch, PowerShell, Scheme, Forth and Brainfuck.
 // One fresh worker per run; the main thread terminates it to stop a program.
 import { runBatch, runBrainfuck } from "./interp.js";
 import { runPowerShell } from "./powershell.js";
+import { runScheme } from "./scheme.js";
+import { runForth } from "./forth.js";
 const post = (type, data = {}) => self.postMessage({ type, ...data });
 const out = (text) => post("stdout", { text });
 const err = (text) => post("stderr", { text });
@@ -379,7 +381,9 @@ async function runInterp(m) {
   let ok = true;
   try {
     const io = { out, err, input: (p) => readInput(p) };
-    if (m.lang === "powershell") { const code = await runPowerShell({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
+    if (m.lang === "scheme") { const code = await runScheme({ files: m.files, entry: m.entry, io: { ...io, inputSync: (p) => readInputSync(p) } }); if (code) ok = false; }
+    else if (m.lang === "forth") { const code = await runForth({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
+    else if (m.lang === "powershell") { const code = await runPowerShell({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "batch") { const code = await runBatch({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else await runBrainfuck(m.files[m.entry] || "", io);
   } catch (ex) { ok = false; err(String(ex && ex.message || ex) + "\n"); }
@@ -388,7 +392,7 @@ async function runInterp(m) {
 
 async function run(m) {
   SAB = m.sab || null;
-  if (m.lang === "batch" || m.lang === "brainfuck" || m.lang === "powershell") return runInterp(m);
+  if (m.lang === "batch" || m.lang === "brainfuck" || m.lang === "powershell" || m.lang === "scheme" || m.lang === "forth") return runInterp(m);
   if (m.lang === "javascript" || m.lang === "typescript") return runJs(m);
   if (m.lang === "lua") return runLua(m);
   if (m.lang === "sql") return runSql(m);

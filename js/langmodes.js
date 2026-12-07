@@ -12,6 +12,31 @@ const words = (s) => (s || "").split(/\s+/).filter(Boolean);
 /* Language definitions                                                */
 /* ------------------------------------------------------------------ */
 export const MODES = {
+  scheme: {
+    mode: { line: ";", block: ["#|", "|#"], lisp: true },
+    keywords: "define lambda let let* letrec letrec* if cond case else and or not when unless do begin set! quote quasiquote unquote delay force guard raise define-record-type define-syntax syntax-rules let-values receive cons-stream assert",
+    builtins: "display newline write car cdr cons list append reverse length map for-each filter reduce fold-left fold-right apply assoc assq member memq list-ref list-tail iota sort vector make-vector vector-ref vector-set! vector-length string-append substring string-length string-upcase string->number number->string string->list list->string string->symbol symbol->string make-equal-hash-table hash-table-set! hash-table-ref/default hash-table-keys hash-table-count call/cc values call-with-values error read-line exit abs min max quotient remainder modulo expt sqrt floor round number? string? symbol? pair? null? list? zero? even? odd? eq? equal?",
+    snippets: [
+      S("define", "define a function", "(define (${1:name} ${2:args})\n  ${0})"),
+      S("let", "let", "(let ((${1:x} ${2:0}))\n  ${0})"),
+      S("loop", "named let loop", "(let loop ((${1:i} 0))\n  (when (< ${1:i} ${2:10})\n    ${0}\n    (loop (+ ${1:i} 1))))"),
+      S("cond", "cond", "(cond ((${1:test}) ${2})\n      (else ${0}))"),
+      S("record", "define-record-type", "(define-record-type ${1:point}\n  (make-${1:point} ${2:x} ${3:y})\n  ${1:point}?\n  (${2:x} ${1:point}-${2:x})\n  (${3:y} ${1:point}-${3:y}))"),
+      S("macro", "syntax-rules macro", "(define-syntax ${1:name}\n  (syntax-rules ()\n    ((_ ${2:args} ...) ${0})))"),
+    ],
+  },
+  forth: {
+    mode: { line: "\\" },
+    keywords: ": ; if else then do ?do loop +loop begin until while repeat again case of endof endcase leave exit recurse variable constant value to create allot does>",
+    builtins: "dup drop swap over rot nip tuck 2dup 2drop 2swap pick roll depth . .s .r cr emit type space spaces + - * / mod /mod negate abs min max and or xor invert = <> < > <= >= 0= 0< 0> @ ! +! , here cells i j k ask execute char [char] bye",
+    snippets: [
+      S("def", "colon definition", ": ${1:name} ( ${2:n -- n} )\n  ${0} ;"),
+      S("do", "counted loop", "${1:10} 0 do\n  i .\nloop"),
+      S("if", "if / else", "${1:flag} if\n  ${2}\nelse\n  ${0}\nthen"),
+      S("begin", "begin / until", "begin\n  ${1}\n  ${2:flag}\nuntil"),
+      S("var", "variable", "variable ${1:name}\n${2:0} ${1:name} !"),
+    ],
+  },
   powershell: {
     keywords: "if elseif else switch while do until for foreach in function filter param begin process end return break continue throw try catch finally exit trap",
     builtins: "Write-Host Write-Output Write-Error Write-Warning Read-Host ForEach-Object Where-Object Select-Object Sort-Object Group-Object Measure-Object Format-Table Format-List Out-String Out-Null Get-Date Get-Random Get-Content Set-Content Add-Content Test-Path Get-ChildItem Remove-Item New-Item Copy-Item Move-Item ConvertTo-Json ConvertFrom-Json Start-Sleep Join-Path Split-Path Get-Variable Set-Variable Invoke-Expression",
@@ -541,6 +566,20 @@ export function registerLanguageModes(monaco) {
   if (!L.getLanguages().some((l) => l.id === "brainfuck")) L.register({ id: "brainfuck", extensions: [".bf"], aliases: ["Brainfuck"] });
   L.setMonarchTokensProvider("brainfuck", { tokenizer: { root: [[/[+-]+/, "number"], [/[<>]+/, "keyword"], [/[.,]/, "string"], [/[[\]]/, "delimiter.bracket"], [/[^+\-<>.,[\]]+/, "comment"]] } });
   L.setLanguageConfiguration("brainfuck", { brackets: [["[", "]"]], autoClosingPairs: [{ open: "[", close: "]" }] });
+  // Forth: comments, strings, numbers, control words and defining words
+  if (!L.getLanguages().some((l) => l.id === "forth")) L.register({ id: "forth", extensions: [".fth", ".4th", ".forth"], aliases: ["Forth"] });
+  L.setMonarchTokensProvider("forth", {
+    ignoreCase: true,
+    tokenizer: { root: [
+      [/\\.*$/, "comment"], [/\(\s[^)]*\)/, "comment"], [/\.\(\s[^)]*\)/, "comment"],
+      [/(\.|s)"\s[^"]*"/, "string"],
+      [/\b(if|else|then|do|\?do|loop|\+loop|begin|until|while|repeat|again|case|of|endof|endcase|leave|exit|recurse)(?=\s|$)/, "keyword"],
+      [/(^|\s)(:|;)(?=\s|$)/, "keyword"],
+      [/\b(variable|constant|value|to|create|allot)(?=\s|$)/, "type"],
+      [/-?\b\d+\b/, "number"], [/\$[0-9a-f]+/, "number"],
+    ] },
+  });
+  L.setLanguageConfiguration("forth", { comments: { lineComment: "\\" }, brackets: [["(", ")"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: '"', close: '"' }] });
   const K = L.CompletionItemKind;
   const known = new Set(L.getLanguages().map((l) => l.id));
   for (const [id, def] of Object.entries(MODES)) {
