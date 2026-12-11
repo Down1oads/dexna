@@ -9,7 +9,6 @@ import { createAssistant } from "./assistant.js";
 import { createExtras } from "./extras.js";
 import { createPower } from "./power.js";
 import { createMore } from "./more.js";
-import { createPhotos } from "./photos.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
 import { createPkgs } from "./pkgs.js";
@@ -138,7 +137,6 @@ let nbTextMode = null; // a notebook opened as plain JSON instead
 const cursesView = createCursesView({ reply: (t) => kernel?.reply(t), host: () => document.querySelector('.panel-view[data-panel="terminal"]') });
 let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templates, notes (plus.js)
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
-let photos = null; // calm photo backgrounds from Wikimedia Commons (photos.js)
 let collab = null; // live collaboration (collab.js)
 let comments = null; // review comments on lines (comments.js)
 let checkpoints = null; // named project snapshots (checkpoints.js)
@@ -4671,11 +4669,9 @@ function settingItem(sd) {
     const thumb = h("span", { class: "si-thumb" });
     look.imageThumb().then((u) => { if (u) thumb.style.backgroundImage = `url("${u}")`; else thumb.classList.add("empty"); });
     control = h("div", { class: "si-image" }, thumb, h("button", { class: "btn", onclick: () => look.chooseImage() }, "Choose image..."),
-      h("button", { class: "btn", title: "Calm landscape photos from Wikimedia Commons", onclick: () => photos.open() }, "Browse photos..."),
       h("button", { class: "btn", onclick: () => look.removeImage() }, "Remove"),
       h("span", { class: "si-or" }, "or"), h("button", { class: "btn", title: "A short video that loops (MP4 or WebM), played muted", onclick: () => look.chooseVideo() }, "Choose video..."),
-      settings.bgEffect === "video" ? h("button", { class: "btn", onclick: () => look.removeVideo() }, "Remove video") : null,
-      photos.creditLine());
+      settings.bgEffect === "video" ? h("button", { class: "btn", onclick: () => look.removeVideo() }, "Remove video") : null);
   } else if (sd.type === "bool") {
     control = h("label", { class: "si-check" }, h("input", { type: "checkbox", checked: settings[sd.key], onchange: (e) => setSetting(sd.key, e.target.checked) }), h("span", {}, "Enabled"));
   } else if (sd.type === "select") {
@@ -5066,8 +5062,6 @@ API.comments = () => comments;
 API.refreshComments = () => { collab?.onFilesChanged(); };
 look = createLook(API);
 COMMANDS.push(...look.commands);
-photos = createPhotos(API, look);
-COMMANDS.push(...photos.commands);
 plus = createPlus(API);
 COMMANDS.push(...plus.commands);
 API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) renderHome(); };
