@@ -739,10 +739,11 @@ export function createCollab(A) {
           return;
         }
         case "pres": case "mouse": m.id = peer.id; remote(m); broadcast(m, peer, m.t === "mouse"); return;
-        case "chat": { const msg = { id: peer.id, name: peer.name, color: peer.color, text: String(m.text || "").slice(0, 2000), at: Date.now() }; addChat(msg); broadcast({ t: "chat", msg }); return; }
+        case "chat": { const code = cleanCode(m.code), msg = { id: peer.id, name: peer.name, color: peer.color, text: String(m.text || "").slice(0, 2000), at: Date.now(), ...(code ? { code } : {}) }; if (!msg.text && !code) return; addChat(msg); broadcast({ t: "chat", msg }); return; }
         case "term": m.id = peer.id; gotTerm(m); broadcast(m, peer); return;
         case "save": if (!peer.edit) return; m.id = peer.id; gotSave(m); broadcast(m, peer); return;
         case "voice": peer.voice = !!m.on; peer.mute = !!m.mute; peer.vpid = m.pid || peer.vpid; sendRoster(); renderPeople(); syncCalls(); return;
+        case "editreq": if (!peer.edit && !peer.wantsEdit) { peer.wantsEdit = true; sysChat(`${peer.name} would like to edit`); toast(`${peer.name} asks to edit. Allow it in the Live panel.`, "info", 6000); sendRoster(); renderPeople(); } return;
         case "bye": peerGone(peer, true); return;
       }
     } else {
@@ -905,7 +906,20 @@ export function createCollab(A) {
       else if (op.insert != null) { const p = model.getPositionAt(pos); edits.push({ range: new (M().Range)(p.lineNumber, p.column, p.lineNumber, p.column), text: op.insert, forceMoveMarkers: true }); }
       else if (op.delete != null) { const a = model.getPositionAt(pos), b = model.getPositionAt(pos + op.delete); edits.push({ range: new (M().Range)(a.lineNumber, a.column, b.lineNumber, b.column), text: "" }); pos += op.delete; }
     }
-    if (edits.length) model.applyEdits(edits);
+    if (!edits.length) return;
+    if (S.flashEdits === false || path !== A.currentPath()) { model.applyEdits(edits); return; }
+    const undo = model.applyEdits(edits, true) || [];
+    flash(path, undo.map((u) => u.range).filter((r) => r && !(r.startLineNumber === r.endLineNumber && r.startColumn === r.endColumn)));
+  }
+  /** Text that arrived from someone else glows in their color: the person who was last active in this file. */
+  let flashes = null, flashTimer = null;
+  function flash(path, ranges) {
+    const e = ed(); if (!e || !ranges.length || A.currentPath() !== path) return;
+    let who_ = null, best = 0;
+    for (const [id, r] of Object.entries(S?.remote || {})) if (r.path === path && (r.at || 0) >= best) { best = r.at || 0; who_ = who(id); }
+    const cls = `collab-flash collab-c${Math.max(0, COLORS.indexOf(who_?.color))}`;
+    (flashes ||= e.createDecorationsCollection()).set(ranges.slice(0, 40).map((range) => ({ range, options: { className: cls } })));
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => flashes?.clear(), 1700);
   }
   function applyWhole(path, text) {
     const model = A.models.get(path);
@@ -1064,14 +1078,25 @@ export function createCollab(A) {
   /* =================== chat =================== */
   function addChat(msg) {
     S.chat.push(msg); if (S.chat.length > 300) S.chat.shift();
-    if (!panelVisible() && !msg.sys && msg.id !== (isHost() ? "host" : S.me.id)) { S.unread++; badge(); toast(`${msg.name}: ${msg.text.slice(0, 80)}`, "info", 4000); }
+    if (!panelVisible() && !msg.sys && msg.id !== (isHost() ? "host" : S.me.id)) { S.unread++; badge(); toast(`${msg.name}: ${(msg.text || (msg.code ? "sent code from " + msg.code.path : "")).slice(0, 80)}`, "info", 4000); }
     renderChat();
   }
   const sysChat = (text) => { const msg = { sys: true, text, at: Date.now() }; addChat(msg); broadcast({ t: "chat", msg }); };
-  function say(text) {
-    text = text.trim(); if (!text || !S || S.joining) return;
-    if (isHost()) { const msg = { id: "host", name: S.me.name, color: S.me.color, text, at: Date.now() }; addChat(msg); broadcast({ t: "chat", msg }); }
-    else emit({ t: "chat", text });
+  function say(text, code = null) {
+    text = text.trim(); code = cleanCode(code); if ((!text && !code) || !S || S.joining) return;
+    if (isHost()) { const msg = { id: "host", name: S.me.name, color: S.me.color, text, at: Date.now(), ...(code ? { code } : {}) }; addChat(msg); broadcast({ t: "chat", msg }); }
+    else emit({ t: "chat", text, ...(code ? { code } : {}) });
+  }
+  const cleanCode = (c) => (c && typeof c.text === "string" ? { path: String(c.path || "").slice(0, 200), line: Math.max(1, c.line | 0), text: c.text.slice(0, 4000) } : null);
+  /** Send the selected code (or the current line) to the lobby chat, with where it is. */
+  function sendSelection() {
+    if (!S || S.joining) return toast("Open or join a lobby first (Live)", "info");
+    const e = ed(), m = e?.getModel(), path = A.currentPath(); if (!m || !path) return;
+    let sel = e.getSelection(), text = m.getValueInRange(sel);
+    if (!text.trim()) { const ln = sel.positionLineNumber; text = m.getLineContent(ln); sel = { startLineNumber: ln }; }
+    if (!text.trim()) return toast("Select some code to send", "info");
+    say("", { path, line: sel.startLineNumber, text });
+    A.setView("live");
   }
 
   /* =================== presence: cursors, selections, pointers, dots =================== */
@@ -1088,24 +1113,69 @@ export function createCollab(A) {
       if (els.people) renderPeople();
     }, now ? 0 : 40);
   }
-  let lastMouse = 0, mouseTimer = null;
+  /* The pointer is described relative to what it is over, so it lands in the right place on a screen laid out
+     differently: in the editor as a text position plus an offset, elsewhere as a spot inside a named part of the window. */
+  const ANCHORS = ["file-tree", "tabs", "breadcrumbs", "sidebar", "preview", "terminal", "panel", "activitybar", "titlebar", "statusbar", "home", "settings-page", "editor-area"];
+  const mouseId = () => (isHost() ? "host" : S.me.id);
+  let lastMouse = 0, mouseTimer = null, lastEv = null, pointerShown = false, pointerSweep = null, pointerRaf = 0;
+  const gapNow = () => (S.viaRelay || [...S.peers.values()].some((p) => p.relayMode) ? 110 : 30);
+  function locate(e) {
+    const out = { fx: +(e.clientX / innerWidth).toFixed(4), fy: +(e.clientY / innerHeight).toFixed(4) };
+    const ce = ed(), dom = ce?.getContainerDomNode?.();
+    if (dom) {
+      const r = dom.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        out.a = "editor"; out.rx = +((e.clientX - r.left) / Math.max(1, r.width)).toFixed(4); out.ry = +((e.clientY - r.top) / Math.max(1, r.height)).toFixed(4);
+        const tg = ce.getTargetAtClientPoint(e.clientX, e.clientY);
+        if (tg?.position && A.currentPath()) {
+          const v = ce.getScrolledVisiblePosition(tg.position);
+          if (v) {
+            const dx = e.clientX - (r.left + v.left), dy = e.clientY - (r.top + v.top + v.height / 2);
+            out.over = { path: A.currentPath(), line: tg.position.lineNumber, col: tg.position.column, dx: Math.max(-800, Math.min(800, Math.round(dx))), dy: Math.max(-60, Math.min(60, Math.round(dy))) };
+          }
+        }
+        return out;
+      }
+    }
+    for (const id of ANCHORS) {
+      const el = document.getElementById(id);
+      if (el && el.contains(e.target)) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { out.a = id; out.rx = +((e.clientX - r.left) / r.width).toFixed(4); out.ry = +((e.clientY - r.top) / r.height).toFixed(4); } break; }
+    }
+    return out;
+  }
+  function sendMouse(e, extra) {
+    lastMouse = performance.now(); pointerShown = true;
+    emit({ t: "mouse", id: mouseId(), ...locate(e), ...extra }, true);
+  }
   function onMouseMove(e) {
     if (!S || S.joining || !S.shareMouse) return;
-    const t = performance.now(); clearTimeout(mouseTimer);
-    const gap = S.viaRelay || [...S.peers.values()].some((p) => p.relayMode) ? 110 : 30;
-    if (t - lastMouse < gap) { mouseTimer = setTimeout(() => onMouseMove(e), gap + 4); return; }
-    lastMouse = t;
-    const ce = ed(), dom = ce?.getContainerDomNode?.(); let over = null;
-    if (dom) { const r = dom.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { const tg = ce.getTargetAtClientPoint(e.clientX, e.clientY); if (tg?.position) over = { path: A.currentPath(), line: tg.position.lineNumber, col: tg.position.column }; } }
-    emit({ t: "mouse", id: isHost() ? "host" : S.me.id, fx: e.clientX / innerWidth, fy: e.clientY / innerHeight, over }, true);
+    lastEv = e;
+    const wait = gapNow() - (performance.now() - lastMouse);
+    if (wait > 0) { if (!mouseTimer) mouseTimer = setTimeout(() => { mouseTimer = null; if (lastEv && S && S.shareMouse) sendMouse(lastEv); }, wait + 2); return; }
+    clearTimeout(mouseTimer); mouseTimer = null; sendMouse(e);
   }
-  const onMouseLeave = () => S?.shareMouse && !S.joining && emit({ t: "mouse", id: isHost() ? "host" : S.me.id, gone: true }, true);
+  function onMouseDown(e) {
+    if (!S || S.joining || !S.shareMouse || e.button !== 0) return;
+    sendMouse(e, { click: e.altKey ? 2 : 1 });
+    if (e.altKey) ripple(e.clientX, e.clientY, S.me.color, true, S.me.name);
+  }
+  function onMouseLeave() {
+    clearTimeout(mouseTimer); mouseTimer = null; lastEv = null;
+    if (S && !S.joining && S.shareMouse && pointerShown) { pointerShown = false; emit({ t: "mouse", id: mouseId(), gone: true }, true); }
+  }
+  const onMouseOut = (e) => { if (!e.relatedTarget) onMouseLeave(); };
+  const onHidden = () => { if (document.hidden) onMouseLeave(); };
+  function ripple(x, y, color, big, label) {
+    const el = h("div", { class: "collab-ripple" + (big ? " big" : ""), style: { left: x + "px", top: y + "px", "--c": color } });
+    if (big && label) el.append(h("span", {}, label));
+    layer().append(el); setTimeout(() => el.remove(), big ? 2600 : 700);
+  }
   function remote(m) {
     const p = who(m.id); if (!p || m.id === S.me.id) return;
     const fresh = !S.remote[m.id], r = (S.remote[m.id] ||= {});
     if (fresh) stylesheet();
     if (m.t === "pres") { Object.assign(r, { path: m.path, sel: m.sel, line: m.line, at: Date.now() }); if (S.following === m.id) follow(m.id); renderRemote(); dots(); renderPeople(); }
-    else { r.mouse = m.gone ? null : { fx: m.fx, fy: m.fy, over: m.over }; placePointer(m.id); }
+    else { r.mouse = m.gone ? null : { fx: m.fx, fy: m.fy, a: m.a, rx: m.rx, ry: m.ry, over: m.over, at: Date.now() }; placePointer(m.id); if (m.click && r.mouse && !S.hidePointers) { const xy = pointerXY(r.mouse); if (xy) ripple(xy.x, xy.y, p.color, m.click === 2, p.name); } }
   }
   function follow(id) {
     const r = S.remote[id]; if (!r?.path) return;
@@ -1134,22 +1204,57 @@ export function createCollab(A) {
   const layer = () => document.getElementById("collab-layer") || document.body.appendChild(h("div", { id: "collab-layer" }));
   const dropPointer = (id) => document.querySelector(`#collab-layer [data-id="${id}"]`)?.remove();
   const clearPointers = () => document.getElementById("collab-layer")?.replaceChildren();
+  /** Where on this screen a pointer message points; null when what it was over is not here. */
+  function pointerXY(m) {
+    const e = ed();
+    if (m.over) {
+      const o = m.over;
+      if (o.path === A.currentPath() && e?.getModel()) {
+        const dom = e.getContainerDomNode(), box = dom.getBoundingClientRect();
+        const v = e.getScrolledVisiblePosition({ lineNumber: Math.min(o.line, e.getModel().getLineCount()), column: o.col });
+        if (v) {
+          let x = box.left + v.left + (o.dx || 0), y = box.top + v.top + v.height / 2 + (o.dy || 0), off = false;
+          const cx = Math.max(box.left + 2, Math.min(box.right - 2, x)), cy = Math.max(box.top + 2, Math.min(box.bottom - 2, y));
+          if (cx !== x || cy !== y) off = true;
+          return { x: cx, y: cy, off };
+        }
+      }
+      if (m.a === "editor") return null; // they are in another file, or this one is not showing
+    }
+    if (m.a) {
+      const el = m.a === "editor" ? e?.getContainerDomNode?.() : document.getElementById(m.a);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || getComputedStyle(el).visibility === "hidden") return null;
+      return { x: r.left + m.rx * r.width, y: r.top + m.ry * r.height, off: false };
+    }
+    return { x: m.fx * innerWidth, y: m.fy * innerHeight, off: false };
+  }
   function placePointer(id) {
     const p = who(id), r = S?.remote[id]; if (!p) return;
     let el = layer().querySelector(`[data-id="${id}"]`);
-    if (!r?.mouse) { el?.remove(); return; }
+    const xy = r?.mouse && !S.hidePointers ? pointerXY(r.mouse) : null;
+    if (!xy) { el?.remove(); return; }
     if (!el) {
       el = h("div", { class: `collab-pointer collab-c${Math.max(0, COLORS.indexOf(p.color))}`, "data-id": id });
       el.innerHTML = `<svg viewBox="0 0 16 20" width="16" height="20"><path d="M1 1l12 8.5-5.3 1 3.3 6.8-2.6 1.2-3.2-6.9L1 16z" fill="currentColor" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
       el.append(h("span", { class: "collab-name" }, p.name)); layer().append(el);
+      el.style.transition = "none"; el.style.transform = `translate(${Math.round(xy.x)}px, ${Math.round(xy.y)}px)`; void el.offsetWidth; el.style.transition = "";
     }
-    let x = r.mouse.fx * innerWidth, y = r.mouse.fy * innerHeight;
-    const o = r.mouse.over, e = ed();
-    if (o && o.path === A.currentPath() && e?.getModel()) {
-      const v = e.getScrolledVisiblePosition({ lineNumber: Math.min(o.line, e.getModel().getLineCount()), column: o.col }), box = e.getContainerDomNode().getBoundingClientRect();
-      if (v) { x = box.left + v.left; y = box.top + v.top + v.height / 2; }
+    el.classList.toggle("off", !!xy.off);
+    el.classList.toggle("idle", Date.now() - (r.mouse.at || 0) > 4000);
+    el.style.transform = `translate(${Math.round(xy.x)}px, ${Math.round(xy.y)}px)`;
+  }
+  const placeAll = () => { if (pointerRaf || !S) return; pointerRaf = requestAnimationFrame(() => { pointerRaf = 0; if (S) for (const id of Object.keys(S.remote)) placePointer(id); }); };
+  /** Pointers that stop moving fade, and ones that have been still for a long while go away. */
+  function sweepPointers() {
+    if (!S) return;
+    const now = Date.now();
+    for (const [id, r] of Object.entries(S.remote)) {
+      if (!r.mouse) continue;
+      const age = now - (r.mouse.at || 0);
+      if (age > 25000) { r.mouse = null; placePointer(id); } else { const el = document.querySelector(`#collab-layer [data-id="${id}"]`); el?.classList.toggle("idle", age > 4000); }
     }
-    el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
   /* coloured dots in the file tree and on tabs, where people are */
   let dotObs = null, dotBusy = false, dotRaf = 0;
@@ -1179,18 +1284,22 @@ export function createCollab(A) {
   }
 
   /* =================== starting and ending =================== */
-  let listeners = [];
+  let listeners = [], layoutObs = null;
   function attach() {
     const e = ed(); if (!e) return;
     for (const l of listeners) l.dispose();
-    listeners = [e.onDidChangeCursorSelection(() => pushPresence()), e.onDidChangeModel(() => { renderRemote(); pushPresence(true); applyReadOnly(); for (const id of Object.keys(S?.remote || {})) placePointer(id); }), e.onDidScrollChange(() => { for (const id of Object.keys(S?.remote || {})) placePointer(id); })];
-    document.removeEventListener("mousemove", onMouseMove, true); document.addEventListener("mousemove", onMouseMove, true);
-    document.removeEventListener("mouseleave", onMouseLeave); document.addEventListener("mouseleave", onMouseLeave);
+    listeners = [e.onDidLayoutChange(placeAll), e.onDidChangeCursorSelection(() => pushPresence()), e.onDidChangeModel(() => { renderRemote(); pushPresence(true); applyReadOnly(); for (const id of Object.keys(S?.remote || {})) placePointer(id); }), e.onDidScrollChange(() => { for (const id of Object.keys(S?.remote || {})) placePointer(id); })];
+    for (const [t, f, c] of [["mousemove", onMouseMove, true], ["mousedown", onMouseDown, true], ["mouseout", onMouseOut], ["resize", placeAll]]) { (t === "resize" ? window : document).removeEventListener(t, f, c); (t === "resize" ? window : document).addEventListener(t, f, c); }
+    document.documentElement.removeEventListener("mouseleave", onMouseLeave); document.documentElement.addEventListener("mouseleave", onMouseLeave);
+    window.removeEventListener("blur", onMouseLeave); window.addEventListener("blur", onMouseLeave);
+    document.removeEventListener("visibilitychange", onHidden); document.addEventListener("visibilitychange", onHidden);
+    if (!layoutObs) { layoutObs = new ResizeObserver(placeAll); for (const sel of ["#editor-wrap", "#sidebar", "#panel", "#preview"]) { const el = document.querySelector(sel); if (el) layoutObs.observe(el); } }
+    clearInterval(pointerSweep); pointerSweep = setInterval(sweepPointers, 1500);
     if (!dotObs) { dotObs = new MutationObserver(() => { if (!dotBusy) dots(); }); for (const sel of ["#file-tree", "#tabs"]) { const el = document.querySelector(sel); if (el) dotObs.observe(el, { childList: true, subtree: true }); } }
     wrapTerminal(); applyReadOnly(); pushPresence(true); dots();
   }
   function setReadOnly(ro, tell) {
-    const was = !!S.readOnly; S.readOnly = ro;
+    const was = !!S.readOnly; S.readOnly = ro; if (!ro) S.askedEdit = false;
     ed()?.updateOptions({ readOnly: ro });
     if (tell && was !== ro) toast(ro ? "The host made you view only" : "The host let you edit", "info");
     ui();
@@ -1208,7 +1317,9 @@ export function createCollab(A) {
     const s = S; S = null;
     clearTimeout(s.retry); clearTimeout(s.answerTimer); clearInterval(s.askTimer); clearTimeout(s.directTimer); clearTimeout(s.relayTimer); clearInterval(watchdog); stopReach?.();
     for (const l of listeners) l.dispose(); listeners = [];
-    document.removeEventListener("mousemove", onMouseMove, true); document.removeEventListener("mouseleave", onMouseLeave);
+    for (const [t, f, c] of [["mousemove", onMouseMove, true], ["mousedown", onMouseDown, true], ["mouseout", onMouseOut]]) document.removeEventListener(t, f, c);
+    window.removeEventListener("resize", placeAll); window.removeEventListener("blur", onMouseLeave); document.removeEventListener("visibilitychange", onHidden);
+    document.documentElement.removeEventListener("mouseleave", onMouseLeave); layoutObs?.disconnect(); layoutObs = null; clearInterval(pointerSweep);
     clearTimeout(idleTimer); clearTimeout(mouseTimer); collection?.clear(); collection = null;
     document.getElementById("collab-layer")?.remove(); document.getElementById("collab-style")?.remove();
     dotObs?.disconnect(); dotObs = null; document.querySelectorAll(".live-dots").forEach((d) => d.remove());
@@ -1321,6 +1432,8 @@ export function createCollab(A) {
     input.onkeydown = (e) => { if (e.key === "Enter" && input.value.trim()) { say(input.value); input.value = ""; } };
     els.term = h("pre", { class: "lv-term" });
     const mouse = h("input", { type: "checkbox", checked: S.shareMouse, onchange: (e) => { S.shareMouse = e.target.checked; if (!S.shareMouse) onMouseLeave(); } });
+    const seePointers = h("input", { type: "checkbox", checked: !S.hidePointers, onchange: (e) => { S.hidePointers = !e.target.checked; if (S.hidePointers) clearPointers(); else for (const id of Object.keys(S.remote)) placePointer(id); } });
+    const flashEdits = h("input", { type: "checkbox", checked: S.flashEdits !== false, onchange: (e) => { S.flashEdits = e.target.checked; } });
     const run = h("input", { type: "checkbox", checked: S.shareRun, onchange: (e) => { S.shareRun = e.target.checked; } });
     const node = h("div", { class: "lv-live" }, els.head, els.pending,
       h("div", { class: "lv-sec" }, "People"), els.people, els.voice,
@@ -1328,12 +1441,16 @@ export function createCollab(A) {
       h("div", { class: "lv-sec" }, "Chat"), els.chat, input,
       h("div", { class: "lv-sec" }, "Live run output"), els.term,
       h("label", { class: "lv-check" }, mouse, "Show my mouse to the others"),
+      h("label", { class: "lv-check" }, seePointers, "Show the others' mouse pointers"),
+      h("label", { class: "lv-check", title: "Text someone else types or pastes glows in their colour for a moment" }, flashEdits, "Highlight other people's edits"),
+      h("div", { class: "muted small lv-tip" }, "Hold Alt and click to point at something: it pings in your color on everyone's screen."),
       h("label", { class: "lv-check" }, run, "Share my run output"),
       detailsBox(),
       h("button", { class: "btn danger lv-leave", onclick: () => { const host = isHost(); leave(); toast(host ? "You closed the lobby" : "You left the lobby. Your copy of the project is kept.", "info"); } }, isHost() ? "Close the lobby" : "Leave the lobby"));
     setTimeout(() => { renderChat(); renderTerm(); }, 0);
     return node;
   }
+  const askEditBtn = () => (!isHost() && S.readOnly ? h("div", { class: "lv-row" }, h("button", { class: "btn sm", disabled: !!S.askedEdit, title: "Tell the host you would like to edit", onclick: () => { S.askedEdit = true; emit({ t: "editreq" }); toast("The host has been asked", "info"); ui(); } }, S.askedEdit ? "Asked to edit" : "Ask to edit")) : "");
   function renderHead() {
     if (!els.head) return;
     const code = showCode(S.code), link = linkFor(S.code);
@@ -1341,7 +1458,8 @@ export function createCollab(A) {
     if (S.noServer || S.manual) {
       els.head.replaceChildren(
         h("div", { class: "lv-codebox" }, h("div", { class: "muted small" }, isHost() ? "Your lobby (no server)" : `${S.host?.name || "Host"}'s lobby`), h("div", { class: "lv-nocode" }, isHost() ? "People join with an invite code" : "Connected with an invite code"), isHost() ? h("div", { class: "lv-row" }, inviteBtn) : null),
-        h("div", { class: "lv-state small" }, isHost() ? `${count()} of ${MAX_PEOPLE} people · directly connected, no server` : (S.readOnly ? "You can watch but not edit" : "Connected, you can edit") + " · directly, no server"));
+        h("div", { class: "lv-state small" }, isHost() ? `${count()} of ${MAX_PEOPLE} people · directly connected, no server` : (S.readOnly ? "You can watch but not edit" : "Connected, you can edit") + " · directly, no server"),
+        askEditBtn());
       els.pending.replaceChildren();
       return;
     }
@@ -1349,6 +1467,7 @@ export function createCollab(A) {
       h("div", { class: "lv-codebox" }, h("div", { class: "muted small" }, isHost() ? "Your lobby" : `${S.host?.name || "Host"}'s lobby`), h("div", { class: "lv-code" }, code),
         h("div", { class: "lv-row" }, h("button", { class: "btn sm", onclick: (e) => copy(code, e.currentTarget) }, "Copy code"), h("button", { class: "btn sm", onclick: (e) => copy(link, e.currentTarget) }, "Copy link"), A.showQr ? h("button", { class: "btn sm", onclick: () => A.showQr(link, `Scan to join ${code}`) }, "QR") : null)),
       h("div", { class: "lv-state small" + (S.status || (isHost() && S.relayDown) ? " warn" : "") }, S.status || (isHost() && S.relayDown ? "Reconnecting to the lobby server, so nobody can join this moment…" : isHost() ? `${count()} of ${MAX_PEOPLE} people${S.locked ? " · locked" : ""}${S.ask ? " · you let people in" : ""}` : (S.readOnly ? "You can watch but not edit" : "Connected, you can edit") + (S.viaRelay ? " · through the lobby server, as a direct connection was blocked" : " · directly"))),
+      askEditBtn(),
       isHost() ? h("div", { class: "lv-row" },
         h("button", { class: "btn sm" + (S.locked ? " primary" : ""), title: "Stop new people from joining", onclick: () => { S.locked = !S.locked; sendRoster(); ui(); } }, S.locked ? "Locked" : "Lock"),
         h("button", { class: "btn sm" + (S.ask ? " primary" : ""), title: "Ask before letting someone in", onclick: () => { S.ask = !S.ask; LS.set("collabAsk", S.ask); ui(); } }, S.ask ? "Asking first" : "Ask first"), inviteBtn) : "");
@@ -1366,8 +1485,9 @@ export function createCollab(A) {
         h("div", { class: "lv-who" }, h("div", { class: "lv-pname" }, p.name, me ? h("span", { class: "muted" }, " (you)") : null, p.host ? h("span", { class: "lv-tag" }, "host") : null, p.edit === false ? h("span", { class: "lv-tag" }, "view only") : null, (me ? inVoice() : p.voice) ? h("span", { class: "lv-tag lv-mic" + ((me ? voice.mute : p.mute) ? " off" : ""), title: (me ? voice.mute : p.mute) ? "Muted" : "In voice" }, (me ? voice.mute : p.mute) ? "muted" : "voice") : null, isHost() && S.peers.get(p.id)?.relayMode ? h("span", { class: "lv-tag", title: "A direct connection was blocked, so this goes through the lobby server" }, "via server") : null),
           h("div", { class: "muted small lv-where", title: where }, where || "")),
         h("div", { class: "lv-acts" },
+          !me && r?.path ? h("button", { class: "btn sm", title: "Go to where they are, once", onclick: () => follow(p.id) }, "Go to") : null,
           !me && r?.path ? h("button", { class: "btn sm" + (S.following === p.id ? " primary" : ""), title: "Your editor goes where they go", onclick: () => { S.following = S.following === p.id ? null : p.id; if (S.following) follow(p.id); renderPeople(); } }, S.following === p.id ? "Following" : "Follow") : null,
-          peer ? h("button", { class: "btn sm", title: peer.edit ? "Make them view only" : "Let them edit", onclick: () => { peer.edit = !peer.edit; sendRoster(); renderPeople(); } }, peer.edit ? "Can edit" : "View only") : null,
+          peer ? h("button", { class: "btn sm" + (peer.wantsEdit && !peer.edit ? " primary" : ""), title: peer.edit ? "Make them view only" : "Let them edit", onclick: () => { peer.edit = !peer.edit; peer.wantsEdit = false; sendRoster(); renderPeople(); } }, peer.edit ? "Can edit" : peer.wantsEdit ? "Allow editing" : "View only") : null,
           peer ? h("button", { class: "btn sm", title: "Remove from the lobby", onclick: () => { sendJson(peer, { t: "kick" }); sysChat(`${peer.name} was removed`); setTimeout(() => peerGone(peer, false), 150); } }, "Remove") : null));
     }));
   }
@@ -1389,10 +1509,15 @@ export function createCollab(A) {
       h("div", { class: "muted small" }, signed ? "Commits go out under your own GitHub account. When anyone pushes or pulls, everyone's copy follows." : "Sign in to GitHub to commit and push under your own account (you need write access to the repository, or fork it)."),
       h("div", { class: "lv-row" }, h("button", { class: "btn sm primary", disabled: !!S.readOnly, onclick: () => run("gh-push") }, "Commit and push…"), h("button", { class: "btn sm", disabled: !!S.readOnly, onclick: () => run("gh-pull") }, "Pull"), h("button", { class: "btn sm", onclick: () => run(signed ? "gh-branch" : "gh-signin") }, signed ? "Branch…" : "Sign in…"))));
   }
+  const timeOf = (at) => (at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+  function codeBlock(c) {
+    const jump = () => { if (A.currentFiles()[c.path] != null) { A.openFile(c.path); setTimeout(() => { const e = ed(); e?.revealLineInCenter(c.line); e?.setPosition({ lineNumber: c.line, column: 1 }); e?.focus(); }, 80); } else toast(`${c.path} is not in your project`, "info"); };
+    return h("div", { class: "lv-code" }, h("div", { class: "lv-code-h" }, h("a", { href: "#", title: "Go to this place", onclick: (e) => { e.preventDefault(); jump(); } }, `${c.path}:${c.line}`), h("a", { href: "#", onclick: (e) => { e.preventDefault(); copy(c.text, e.currentTarget); } }, "Copy")), h("pre", {}, c.text));
+  }
   function renderChat() {
     if (!els.chat || !S) return;
     if (panelVisible()) { S.unread = 0; badge(); }
-    els.chat.replaceChildren(...(S.chat.length ? S.chat.slice(-120).map((m) => m.sys ? h("div", { class: "lv-msg sys" }, m.text) : h("div", { class: "lv-msg" }, h("span", { class: "lv-msg-n", style: { color: m.color } }, m.name), h("span", {}, m.text))) : [h("div", { class: "muted small" }, "No messages yet.")]));
+    els.chat.replaceChildren(...(S.chat.length ? S.chat.slice(-120).map((m) => m.sys ? h("div", { class: "lv-msg sys", title: timeOf(m.at) }, m.text) : h("div", { class: "lv-msg", title: timeOf(m.at) }, h("span", { class: "lv-msg-n", style: { color: m.color } }, m.name), m.text ? h("span", {}, m.text) : null, m.code ? codeBlock(m.code) : null)) : [h("div", { class: "muted small" }, "No messages yet.")]));
     els.chat.scrollTop = els.chat.scrollHeight;
   }
   function renderTerm() {
@@ -1456,10 +1581,13 @@ export function createCollab(A) {
   const commands = [
     { id: "collab-start", label: "Live: Code Together (Private Lobby)", cat: "Live", run: () => A.setView("live") },
     { id: "collab-join", label: "Live: Join a Lobby…", cat: "Live", run: () => { A.setView("live"); setTimeout(() => els.code?.focus(), 50); } },
+    { id: "collab-send", label: "Live: Send Selection to the Lobby Chat", cat: "Live", run: () => sendSelection(), when: () => !!S },
     { id: "collab-leave", label: "Live: Leave or Close the Lobby", cat: "Live", run: () => { leave(); toast("You left the lobby", "info"); }, when: () => !!S },
   ];
   return { commands, onEditorReady, onLocalChange, onFilesChanged, onProjectLoaded, onSaved, onView, get active() { return !!S; },
     /** For tests: cut a guest's connection as a network drop would. */
     voiceState: () => ({ inVoice: inVoice(), mute: voice.mute, calls: voice.calls.size, hearing: voice.audios.size, live: [...voice.audios.values()].map((a) => !!a.srcObject?.getAudioTracks().some((t) => t.readyState === "live")), speaking: { ...voice.speaking } }),
+    /** For tests: start a lobby that needs no server, and connect with invite codes. */
+    testHooks: { openLobby, manualInvite, joinManual, sendSelection, sendRoster, state: () => S, locate, pointerXY, placePointer },
     dropForTest() { try { S?.hostPeer?.pc.close(); } catch (_) {} if (S?.hostPeer) peerGone(S.hostPeer); } };
 }
