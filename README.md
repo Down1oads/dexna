@@ -133,6 +133,7 @@ Built with [WebLLM](https://github.com/mlc-ai/web-llm) and [Qwen2.5-Coder](https
 - **Profiles** (the status bar or Help > Profiles: Switch Profile): keep whole sets of settings and switch between them. **Presentation** (View > Toggle Presentation Profile) gives large text and no effects, for screen sharing.
 - **Auto save** (Settings > Files): as you type (right away or after 1, 3 or 10 seconds), when you click away or switch windows, or only with Ctrl+S, with a dot on tabs that have unsaved edits and a warning before leaving the page.
 - **Files** (Settings > Files): hide files and folders by pattern from the Explorer, search and Go to File (`*.log`, `__pycache__`, `build/**`), sort the Explorer by name or by type, file associations (open `*.mdx` as Markdown), and whether deleting asks first.
+- **Background photos** (Settings > Background and effects > Browse photos..., or the command "Background: Browse Photos..."): 45 hand-picked, calm landscape photos (misty mountains, quiet lakes, soft sunsets, glaciers) from Wikimedia Commons, all under free licences. Nothing is bundled: the photo you pick is downloaded once and kept in your browser like a picture you chose yourself, so it works offline afterwards. The photographer and licence are shown under the image setting. "Background: Random Calm Photo" picks one for you. Soften a busy photo with Image blur.
 - **Protection against an accidental Ctrl+W** (Settings > Files): the browser asks "Leave site?" before the Dexna tab closes or reloads (always, or only with unsaved edits). Browsers do not let a page block Ctrl+W itself, but in full screen (View > Toggle Full Screen) Dexna takes Ctrl+W over, so it closes the editor tab like in VS Code (Chrome and Edge).
 - **Inlay hints** for JavaScript and TypeScript: parameter names and inferred types shown inline, always or while holding Ctrl+Alt.
 - Command palette (Ctrl+Shift+P), quick open (Ctrl+P), search and replace across files. Quick open also takes `>` for commands, `:` for a line, `@` for a symbol, `#` for a symbol in any file, `=` for a **calculator** (`=2^10`, `=sqrt(2)`, `=15% * 80`, `=0xff + 1`) and `?` for help.
@@ -349,6 +350,7 @@ After you have opened Dexna once, it works without a connection: its own files, 
 | `js/extras.js` | The diff viewer, change markers, bookmarks, TODOs, text commands, code images, Zen mode, Vim keys, the calculator, statistics and the Markdown preview |
 | `js/plus.js` | The shell, CSV / JSON / SVG previews, the focus timer, coding activity, templates and notes |
 | `js/prefs.js` | Settings as JSON, project settings, profiles, and the patterns for hidden files and file associations |
+| `js/photos.js`, `js/photodata.js` | The photo background gallery: 45 calm landscape photos from Wikimedia Commons, with credits |
 | `js/look.js` | Looks, animated backgrounds, your background image, fonts, corners and cursor effects |
 | `js/scenes.js` | The landscape backgrounds (forest, mountains, lake, sunset, city, underwater and the rest) |
 | `js/scenes2.js` | More landscapes (waterfall, winter cabin, volcano, northern lights, lighthouse, campfire and the rest) |
