@@ -49,6 +49,8 @@ export function createScm(root, api) {
   const { h, icon, toast } = api;
   const state = { commits: [], head: null, loadedFor: null, message: "", unchecked: new Set(), loading: null };
   const byId = (id) => state.commits.find((c) => c.id === id);
+  /** Branch bookkeeping kept on the project: the branch we are on, where each branch ends, a merge in progress and stashes. */
+  const meta = () => { const p = api.getProject(); p.scm ||= { head: null }; p.scm.branch ||= "main"; p.scm.branches ||= {}; p.scm.stashes ||= []; return p.scm; };
 
   async function load() {
     const p = api.getProject();
@@ -62,6 +64,8 @@ export function createScm(root, api) {
       p.scm ||= { head: null };
       state.head = byId(p.scm.head) || list[0] || null;
       p.scm.head = state.head?.id || null;
+      meta(); if (state.head && !p.scm.branches[p.scm.branch]) p.scm.branches[p.scm.branch] = state.head.id;
+      for (const [b, cid] of Object.entries(p.scm.branches)) if (!byId(cid)) delete p.scm.branches[b]; // a commit that was undone
       state.loadedFor = id;
       state.unchecked.clear();
       render();
@@ -98,11 +102,12 @@ export function createScm(root, api) {
     }
     let added = 0, removed = 0;
     for (const c of list) { const s = diffStats(state.head?.files?.[c.path] ?? "", c.status === "D" ? "" : now[c.path]); added += s.added; removed += s.removed; }
-    const c = { id: newId(), project: p.id, parent: state.head?.id || null, message, time: Date.now(), files, stats: { files: list.length, added, removed } };
+    const m0 = meta(), second = m0.merging && byId(m0.merging) ? m0.merging : null;
+    const c = { id: newId(), project: p.id, parent: state.head?.id || null, ...(second ? { parent2: second } : {}), message, time: Date.now(), files, stats: { files: list.length, added, removed } };
     await store.put(c);
     state.commits.unshift(c);
     state.head = c;
-    p.scm = { head: c.id };
+    p.scm = { ...m0, head: c.id, merging: null, branches: { ...m0.branches, [m0.branch]: c.id } };
     state.message = "";
     state.unchecked.clear();
     api.persist();
@@ -142,7 +147,7 @@ export function createScm(root, api) {
     await store.del(c.id);
     state.commits = state.commits.filter((x) => x !== c);
     state.head = byId(c.parent) || null;
-    api.getProject().scm = { head: state.head?.id || null };
+    { const m0 = meta(); api.getProject().scm = { ...m0, head: state.head?.id || null, merging: null, branches: { ...m0.branches, [m0.branch]: state.head?.id || undefined } }; if (!state.head) delete api.getProject().scm.branches[m0.branch]; }
     state.message = c.message;
     api.persist();
     render();
@@ -252,8 +257,21 @@ export function createScm(root, api) {
     ]);
   }
 
+  /** Move to commit c (a branch tip): the files become exactly what it holds. */
+  function checkout(c, branch) {
+    const now = api.currentFiles(), write = {};
+    for (const [path, t] of Object.entries(c.files)) if (now[path] !== t) write[path] = t;
+    if (Object.keys(write).length) api.writeFiles(write);
+    const gone = Object.keys(now).filter((path) => !(path in c.files));
+    if (gone.length) api.removeFiles(gone);
+    state.head = c;
+    const m0 = meta(); api.getProject().scm = { ...m0, head: c.id, branch: branch || m0.branch, merging: null };
+    state.unchecked.clear(); api.persist(); render(); api.onChange?.();
+  }
+  /** Point the current branch at c without touching files (used for fast-forward merges after checkout). */
+  const setBranch = (name, id) => { const m0 = meta(); m0.branches[name] = id; api.persist(); render(); api.onChange?.(); };
   return {
-    load, render, changes, commit, discard, baseText, diffWithHead, fileHistory, restore, undoCommit,
+    meta, checkout, setBranch, byId, branchName: () => (api.getProject()?.scm?.branch || "main"), load, render, changes, commit, discard, baseText, diffWithHead, fileHistory, restore, undoCommit,
     get head() { return state.head; }, get commits() { return state.commits; },
     async deleteProject(id) { await store.delProject(id); },
     setMessage(m) { state.message = m; render(); },

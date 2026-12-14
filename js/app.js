@@ -11,6 +11,7 @@ import { createPower } from "./power.js";
 import { createMore } from "./more.js";
 import { createTableEdit } from "./tableedit.js";
 import { createEditorX } from "./editorx.js";
+import { createBranches } from "./branches.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
 import { createPkgs } from "./pkgs.js";
@@ -5038,6 +5039,7 @@ const API = {
 };
 extras = createExtras(API);
 COMMANDS.push(...extras.commands);
+COMMANDS.push(...createBranches(API, extras.scm).commands);
 API.showDiff = extras.showDiff;
 power = createPower(API);
 COMMANDS.push(...power.commands);
@@ -5532,6 +5534,7 @@ window.dexna = {
   openFile: (path) => openFile(path),
   api: API,
   collab: () => collab,
+  scm: () => extras?.scm,
   fx: () => fx,
   lsp: (method, args) => lspCall(method, args),
   kernel: () => kernel,

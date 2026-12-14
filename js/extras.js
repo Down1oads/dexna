@@ -177,7 +177,7 @@ export function createExtras(A) {
     if (b) { b.textContent = n > 99 ? "99+" : n || ""; b.classList.toggle("hidden", !n); }
     const sb = document.getElementById("sb-scm");
     if (sb) {
-      sb.innerHTML = `${A.iconSvg("branch")}<span>${scm.head ? (n ? `${n} change${n === 1 ? "" : "s"}` : "Committed") : "No commits"}</span>`;
+      sb.innerHTML = `${A.iconSvg("branch")}<span>${(scm.branchName() !== "main" ? scm.branchName() + ": " : "") + (scm.head ? (n ? `${n} change${n === 1 ? "" : "s"}` : "Committed") : "No commits")}</span>`;
       sb.title = scm.head ? `Last commit: ${scm.head.message} (${A.ago(scm.head.time)}). Click for Source Control.` : "Source Control: commit to save a snapshot of the project.";
     }
   }
