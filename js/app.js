@@ -1797,7 +1797,8 @@ const LANG_STARTS = [
   { id: "php", name: "PHP", ext: "php", online: true, desc: "PHP 8.3." },
   { id: "ruby", name: "Ruby", ext: "rb", online: true, desc: "Ruby 2.7." },
 ];
-let homeOpen = false, settingsOpen = false;
+let homeOpen = false, settingsOpen = false; // the page shown in the editor area
+let settingsTab = false; // Settings stays a tab while you switch to files, like any other tab
 const pageOpen = () => homeOpen || settingsOpen;
 const showWelcome = (on) => (on ? showHome(true) : closePages());
 
@@ -1814,13 +1815,13 @@ function syncPages() {
 }
 function showHome(on = true) { homeOpen = on; if (on) settingsOpen = false; syncPages(); }
 function showSettings(on = true, query) {
-  settingsOpen = on;
+  settingsOpen = on; settingsTab = on;
   if (on) { homeOpen = false; if (query != null) settingsUI.query = query; }
   syncPages();
 }
 function closePages() { homeOpen = false; settingsOpen = false; syncPages(); }
 function closePage(which) {
-  if (which === "home") homeOpen = false; else settingsOpen = false;
+  if (which === "home") homeOpen = false; else { settingsOpen = false; settingsTab = false; }
   if (!pageOpen() && !project.active) homeOpen = true;
   syncPages();
 }
@@ -2071,10 +2072,15 @@ function renderTabs() {
   tabsEl.textContent = "";
   const counts = problemCounts();
   const names = allTabs().map((k) => basename(k.replace(/^ext:/, "")));
-  const pageTab = (id, label, ic) => h("div", { class: "tab active", title: label }, fi(ic), h("span", { class: "tname" }, label),
-    h("button", { class: "close", title: "Close", onclick: (e) => { e.stopPropagation(); closePage(id); } }, icon("close")));
+  const pageTab = (id, label, ic, active = true) => {
+    const t = h("div", { class: "tab page-tab" + (active ? " active" : ""), title: label, "data-page": id }, fi(ic), h("span", { class: "tname" }, label),
+      h("button", { class: "close", title: "Close", onclick: (e) => { e.stopPropagation(); closePage(id); } }, icon("close")));
+    t.addEventListener("click", () => (id === "settings" ? showSettings(true) : showHome(true)));
+    t.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closePage(id); } });
+    return t;
+  };
   if (homeOpen) tabsEl.append(pageTab("home", "Home", "home"));
-  if (settingsOpen) tabsEl.append(pageTab("settings", "Settings", "settings"));
+  if (settingsTab) tabsEl.append(pageTab("settings", "Settings", "settings", settingsOpen));
   for (const key of allTabs()) {
     const ext = key.startsWith("ext:");
     const p = ext ? key.slice(4) : key;
@@ -4938,7 +4944,7 @@ const COMMANDS = [
   { id: "goto-symbol", label: "Go to Symbol in File…", cat: "Go", kb: "ctrl+shift+o", run: () => { editor.focus(); editor.getAction("editor.action.quickOutline")?.run(); } },
   { id: "goto-line", label: "Go to Line…", cat: "Go", kb: "ctrl+g", run: () => { editor.focus(); editor.getAction("editor.action.gotoLine")?.run(); } },
   { id: "save", label: "Save", cat: "File", kb: "ctrl+s", run: saveCommand },
-  { id: "close-tab", label: "Close Editor", cat: "File", kb: "alt+w", run: () => project.active && closeTab(project.active) },
+  { id: "close-tab", label: "Close Editor", cat: "File", kb: "alt+w", run: () => (settingsOpen ? closePage("settings") : homeOpen && project.active ? closePage("home") : project.active && closeTab(project.active)) },
   { id: "upload", label: "Upload Files…", cat: "File", run: () => { uploadTarget = ""; $("#file-upload").click(); } },
   { id: "import-zip", label: "Import Project from ZIP…", cat: "File", run: () => $("#zip-upload").click() },
   { id: "tab-reopen", label: "Reopen Closed Tab", cat: "View", kb: "alt+shift+t", run: () => {
