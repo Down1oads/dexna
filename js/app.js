@@ -10,6 +10,7 @@ import { createExtras } from "./extras.js";
 import { createPower } from "./power.js";
 import { createMore } from "./more.js";
 import { createTableEdit } from "./tableedit.js";
+import { createEditorX } from "./editorx.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
 import { createPkgs } from "./pkgs.js";
@@ -145,6 +146,7 @@ let lineHistory = null; // history of selected lines (linehistory.js)
 let runHistory = null; // past runs and their output (runhistory.js)
 let refactor = null; // extract variable and function, generate docstring (refactor.js)
 let codeTools = null; // regex tester, JSON to types, unused code, align, number hover (codetools.js)
+let editorx = null; // merge conflicts, inline blame, hex viewer (editorx.js)
 let more = null; // back/forward, project symbols, shortcuts, themes, colour swatches (more.js)
 let power = null; // split editor, snippets, clipboard and local history, run on save (power.js)
 
@@ -5041,6 +5043,8 @@ power = createPower(API);
 COMMANDS.push(...power.commands);
 more = createMore(API);
 COMMANDS.push(...more.commands);
+editorx = createEditorX(API);
+COMMANDS.push(...editorx.commands);
 codeTools = createCodeTools(API);
 COMMANDS.push(...codeTools.commands);
 collab = createCollab(API);
@@ -5477,6 +5481,7 @@ async function boot() {
   prefs.updateStatus();
   power.onEditorReady();
   more.onEditorReady();
+  editorx.onEditorReady();
   codeTools.onEditorReady();
   collab.onEditorReady();
   comments.onEditorReady();
