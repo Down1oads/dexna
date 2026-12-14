@@ -641,7 +641,7 @@ const persistProject = Object.assign((...a) => { collab?.onFilesChanged(); retur
 function toast(msg, kind = "info", ms = 3500) {
   const el = h("div", { class: "toast " + kind }, msg);
   $("#toasts").append(el);
-  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; setTimeout(() => el.remove(), 300); }, ms);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 220); }, ms);
 }
 
 const ctx = $("#ctxmenu");
@@ -670,6 +670,7 @@ function hideMenu() {
 const overlay = $("#overlay");
 let closeOverlay = null;
 function openModal(node, onClose) {
+  hideMenu();
   overlay.textContent = "";
   overlay.append(node);
   overlay.classList.remove("hidden");
@@ -708,6 +709,9 @@ function confirmDialog({ title, message, okLabel = "OK", danger }) {
     ok.focus();
   });
 }
+
+/** "Cat: Label", without doubling the category when the label already starts with it. */
+function cmdTitle(c) { return c.cat && !c.label.startsWith(c.cat + ":") ? c.cat + ": " + c.label : c.label; }
 
 function fuzzy(query, text) {
   if (!query) return { score: 0, idx: [] };
@@ -5065,7 +5069,7 @@ const API = {
   previewFile, previewPath: () => web.path, postToPreview,
   showPreview, editorOptions, isRunnable, run: () => cmdById("run").run(),
   symbolsOf: (model) => (model.getLanguageId() === "python" ? (lspReady ? lspCall("symbols", [model.getValue()]) : Promise.resolve(null)) : langTools.symbols(model)),
-  symIconHtml, fuzzy, highlight, kbLabel, comboOf: (e) => comboOf(e), normKb: (kb) => normKb(kb), commands: () => COMMANDS,
+  symIconHtml, fuzzy, highlight, cmdTitle, kbLabel, comboOf: (e) => comboOf(e), normKb: (kb) => normKb(kb), commands: () => COMMANDS,
   setKeybinding: (id, kb) => setKeybinding(id, kb), currentThemeId: () => currentTheme().id,
   effectiveTheme: () => effectiveTheme(), themeExists: (id) => !!THEME_BY_ID[id], themeById: (id) => THEME_BY_ID[id],
   refreshEditorOptions: () => editor?.updateOptions(editorOptions()), rerenderSettings: () => settingsOpen && renderSettingsPage(),
@@ -5256,7 +5260,7 @@ function quickOpen(prefix = "") {
         const t = q.slice(1).trim();
         const recentCmds = LS.get("recentCommands", []);
         const used = (label, run) => () => { LS.set("recentCommands", [label, ...LS.get("recentCommands", []).filter((l) => l !== label)].slice(0, 8)); run(); };
-        const own = COMMANDS.filter((c) => !c.hidden).map((c) => ({ label: (c.cat ? c.cat + ": " : "") + c.label, kb: c.kb, run: c.run }));
+        const own = COMMANDS.filter((c) => !c.hidden).map((c) => ({ label: cmdTitle(c), kb: c.kb, run: c.run }));
         const seen = new Set(own.map((o) => o.label.replace(/^.*?: /, "").toLowerCase()));
         const ed = editor ? editor.getSupportedActions().filter((a) => a.label && !seen.has(a.label.toLowerCase())).map((a) => ({ label: a.label, run: () => { editor.focus(); a.run(); } })) : [];
         const all = [...own, ...ed];

@@ -165,8 +165,8 @@ export function createMore(A) {
     A.quickPick({
       placeholder: "Pick a command to give it a keyboard shortcut",
       source: (q) => A.commands().filter((c) => !c.hidden && !(c.kb || "").includes(" "))
-        .map((c) => ({ c, m: A.fuzzy(q, (c.cat ? c.cat + ": " : "") + c.label) })).filter((x) => x.m).sort((a, b) => b.m.score - a.m.score)
-        .map(({ c, m }) => ({ label: (c.cat ? c.cat + ": " : "") + c.label, labelHtml: A.highlight((c.cat ? c.cat + ": " : "") + c.label, m.idx), desc: (c.kb ? A.kbLabel(c.kb) : "no shortcut") + (c.kb !== c.defaultKb ? " (changed)" : ""), run: () => captureShortcut(c) })),
+        .map((c) => ({ c, m: A.fuzzy(q, A.cmdTitle(c)) })).filter((x) => x.m).sort((a, b) => b.m.score - a.m.score)
+        .map(({ c, m }) => ({ label: A.cmdTitle(c), labelHtml: A.highlight(A.cmdTitle(c), m.idx), desc: (c.kb ? A.kbLabel(c.kb) : "no shortcut") + (c.kb !== c.defaultKb ? " (changed)" : ""), run: () => captureShortcut(c) })),
     });
   }
   function captureShortcut(cmd) {
