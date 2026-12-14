@@ -42,7 +42,6 @@ export const ONLINE_LANGS = [
   L("d", "D", ["d"], 56, { monaco: "dlang", ce: { compiler: "ldc1_42", lang: "d" }, order: ["ce", "judge0", "wandbox"], wandbox: { language: "D", prefer: "dmd-" }, note: "LDC 1.42" }),
   L("erlang", "Erlang", ["erl"], 58, { monaco: "erlang", wandbox: { language: "Erlang", prefer: "erlang-" } }),
   L("lisp", "Common Lisp", ["lisp"], 55, { monaco: "commonlisp", wandbox: { language: "Lisp", prefer: "sbcl-" } }),
-  L("prolog", "Prolog", ["pro"], 69, { monaco: "prolog" }),
   L("cobol", "COBOL", ["cob"], 77, { monaco: "cobol", ce: { compiler: "gnucobol32", lang: "cobol" }, order: ["ce", "judge0"], note: "GnuCOBOL 3.2" }),
   L("bash", "Bash", ["sh"], 46, { monaco: "shell" }),
   L("asm", "Assembly (NASM)", ["asm"], 45, { monaco: "nasm" }),
