@@ -1,6 +1,6 @@
 // Dexna: a Python IDE in the browser.
 import { PyClient } from "./pyclient.js";
-import { icon, iconSvg, fileIcon as fileBadge, fileIconSvg } from "./icons.js";
+import { icon, iconSvg, fileIcon as fileBadge, fileIconSvg, NAME_EXT } from "./icons.js";
 import { registerLanguageTools, SNIPPETS } from "./langtools.js";
 import { starterFor, STARTER_FILES } from "./starters.js";
 import { ONLINE_LANGS, ONLINE_BY_ID, ONLINE_BY_EXT, readsInput, runOnline, isObjC } from "./online.js";
@@ -13,6 +13,7 @@ import { createTableEdit } from "./tableedit.js";
 import { createEditorX } from "./editorx.js";
 import { createBranches } from "./branches.js";
 import { createTasks } from "./tasks.js";
+import { createMdBlocks } from "./mdblocks.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
 import { createPkgs } from "./pkgs.js";
@@ -140,6 +141,7 @@ let nbTextMode = null; // a notebook opened as plain JSON instead
 // the screen for Python curses programs, over the terminal panel
 const cursesView = createCursesView({ reply: (t) => kernel?.reply(t), host: () => document.querySelector('.panel-view[data-panel="terminal"]') });
 let tasks = null; // task runner (tasks.js)
+let mdBlocks = null; // Run buttons on Markdown code blocks (mdblocks.js)
 let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templates, notes (plus.js)
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
@@ -791,15 +793,23 @@ function openLocation(file, line) {
  * Languages
  * ===================================================================== */
 const LANGS = { http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck", ps1: "powershell", psm1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo",
-  yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini", cfg: "ini", sql: "sql", sh: "shell", xml: "xml", csv: "plaintext", txt: "plaintext" };
+  yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini", cfg: "ini", sql: "sql", sh: "shell", xml: "xml", csv: "plaintext", txt: "plaintext",
+  awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge",
+  // editing only (no runner): colors, brackets and comments from Monaco
+  jsx: "javascript", tsx: "typescript", cjs: "javascript", cts: "typescript", mts: "typescript", vue: "html", svelte: "html", scss: "scss", sass: "scss", less: "less",
+  graphql: "graphql", gql: "graphql", dockerfile: "dockerfile", mk: "makefile", proto: "protobuf", tf: "hcl", tfvars: "hcl", hcl: "hcl", sol: "solidity",
+  wgsl: "wgsl", glsl: "cpp", vert: "cpp", frag: "cpp", hlsl: "cpp", coffee: "coffee", hbs: "handlebars", handlebars: "handlebars", twig: "twig", pug: "pug", liquid: "liquid",
+  mdx: "mdx", rst: "restructuredtext", sv: "systemverilog", svh: "systemverilog", v: "systemverilog", qs: "qsharp", bicep: "bicep", cypher: "cypher", rq: "sparql", sparql: "sparql",
+  cshtml: "razor", razor: "razor", gradle: "kotlin", mips: "mips", s: "mips", gitignore: "ini", env: "ini", editorconfig: "ini", tex: "plaintext", nix: "plaintext" };
 // Languages Dexna can run. Python uses the main kernel; the rest run in a throwaway runner worker.
-const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo" };
-const RUN_LANG_NAME = { batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", prolog: "Prolog", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
+const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo", awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge" };
+const RUN_LANG_NAME = { awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", prolog: "Prolog", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
 // Compiled languages run on a public online compiler (see js/online.js).
 for (const l of ONLINE_LANGS) { RUN_LANG_NAME[l.id] = l.name; for (const e of l.ext) { RUN_LANG[e] = l.id; if (!LANGS[e] || e === "sh") LANGS[e] = l.monaco; } }
 Object.assign(LANGS, { h: "c", hpp: "cpp", kts: "kotlin", htm: "html", f95: "fortran" });
 const isOnline = (lang) => !!ONLINE_BY_ID[lang];
-const extOf = (p) => p.split(".").pop().toLowerCase();
+// files known by their whole name (Dockerfile, Makefile, CMakeLists.txt) get the extension of their kind
+const extOf = (p) => { const b = basename(p).toLowerCase(); return NAME_EXT[b] ?? b.split(".").pop(); };
 const textOf = (p) => models.get(p)?.getValue() ?? project?.files[p] ?? "";
 // .m is Objective-C or Octave: decided by the contents, like GitHub's Linguist does
 const runLangOf = (p) => (extOf(p) === "m" ? (isObjC(textOf(p)) ? "objc" : "octave") : extOf(p) === "bas" && /^\s*\d+\s/.test(textOf(p)) ? "gwbasic" : RUN_LANG[extOf(p)] || null);
@@ -1769,6 +1779,10 @@ const LANG_STARTS = [
   { id: "scheme", name: "Scheme", ext: "scm", desc: "A small Lisp: recursion, lists, closures and macros. Deep recursion is fine." },
   { id: "forth", name: "Forth", ext: "fth", desc: "Stack-based: words, loops and a data stack you can see." },
   { id: "prolog", name: "Prolog", ext: "pro", desc: "Facts, rules and queries: describe the problem and let Prolog search for answers." },
+  { id: "awk", name: "AWK", ext: "awk", desc: "Pattern and action: pick lines and columns out of text files and add them up." },
+  { id: "tcl", name: "Tcl", ext: "tcl", desc: "Everything is a string: commands, lists, dicts and procs." },
+  { id: "bc", name: "bc (big numbers)", ext: "bc", desc: "A calculator language with numbers of any size and as many decimals as you like." },
+  { id: "befunge", name: "Befunge", ext: "bf93", desc: "A puzzle language on a 2D grid: arrows steer the program around." },
   { id: "batch", name: "Batch", ext: "bat", desc: "Windows .bat scripts: echo, set, if, for, goto, call." },
   { id: "brainfuck", name: "Brainfuck", ext: "bf", desc: "Eight commands and a tape of cells. A puzzle language." },
   { id: "web", name: "HTML/CSS", ext: "html", file: "index.html", desc: "A web page with a live preview beside the editor." },
@@ -2007,7 +2021,7 @@ async function openFile(key, { line, col = 1, focus = true, selectLen = 0 } = {}
   scheduleOutline();
 }
 
-const LANG_NAMES = { logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
+const LANG_NAMES = { awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", carbon: "Carbon", hylo: "Hylo", hook: "Hook", cmake: "CMake", llvm: "LLVM IR", makefile: "Makefile", dockerfile: "Dockerfile", graphql: "GraphQL", scss: "SCSS", less: "Less", protobuf: "Protocol Buffers", hcl: "HCL (Terraform)", solidity: "Solidity", wgsl: "WGSL", coffee: "CoffeeScript", handlebars: "Handlebars", twig: "Twig", pug: "Pug", liquid: "Liquid", mdx: "MDX", restructuredtext: "reStructuredText", systemverilog: "SystemVerilog", qsharp: "Q#", bicep: "Bicep", cypher: "Cypher", sparql: "SPARQL", razor: "Razor", mips: "MIPS Assembly", logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
 const langName = (id) => LANG_NAMES[id] || MODES[id]?.name || (id ? id[0].toUpperCase() + id.slice(1) : "");
 
 const extTabs = [];
@@ -3416,6 +3430,19 @@ const FENCE_LANG = {
   go: "go", golang: "go", rust: "rust", rs: "rust", kotlin: "kotlin", kt: "kotlin", swift: "swift", php: "php", ruby: "ruby", rb: "ruby",
 };
 const SHELL_FENCE = /^(bash|sh|shell|zsh|console|terminal|cmd|bat|powershell|ps1|text|txt|plaintext|output)$/i;
+/** The file extension to run a Markdown code block with, from its fence (```python, ```rs, ```c#...); null if Dexna can't run it. */
+const FENCE_ALIAS = { "c#": "cs", "f#": "fs", shell: "sh", bash: "sh", sh: "sh", powershell: "ps1", pwsh: "ps1", batch: "bat", bat: "bat", cmd: "bat", scheme: "scm", prolog: "pro", brainfuck: "bf", forth: "fth", befunge: "bf93", tcl: "tcl", awk: "awk", bc: "bc", logo: "logo", basic: "bas", qbasic: "bas", objc: "m", "objective-c": "m", ocaml: "ml", haskell: "hs", elixir: "ex", erlang: "erl", lisp: "lisp", "common-lisp": "lisp", clojure: "clj", cuda: "cu", carbon: "carbon", llvm: "ll", cmake: "cmake", asm: "asm", nasm: "asm", fortran: "f90" };
+function extForFence(fence) {
+  const f = (fence || "").toLowerCase();
+  if (!f || /^(console|terminal|text|txt|plaintext|output|json|yaml|yml|xml|diff|md|markdown|css|zsh|toml|ini|csv)$/.test(f)) return null;
+  if (FENCE_ALIAS[f]) return FENCE_ALIAS[f];
+  if (RUN_LANG[f] && f !== "htm") return f;
+  const id = FENCE_LANG[f] || f;
+  const start = LANG_STARTS.find((l) => l.id === id && l.id !== "love");
+  if (start) return start.ext;
+  const on = ONLINE_LANGS.find((l) => l.id === id || l.name.toLowerCase() === f || l.monaco === f);
+  return on ? on.ext[0] : null;
+}
 /** The language a code block is in: its fence, else a language named in the question, else the open file's. */
 function langForBlock(fence, question, targetPath) {
   const f = (fence || "").toLowerCase();
@@ -5077,6 +5104,8 @@ COMMANDS.push(...plus.commands);
 COMMANDS.push(...createTableEdit(API).commands);
 tasks = createTasks(API, plus);
 COMMANDS.push(...tasks.commands);
+mdBlocks = createMdBlocks(API, { extForFence, nameOf: (ext) => RUN_LANG_NAME[runLangOf("x." + ext)] || ext });
+COMMANDS.push(...mdBlocks.commands);
 API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) renderHome(); };
 API.flush = () => persistProject.flush();
 API.refreshLook = () => look?.updateBackdrop();
@@ -5338,6 +5367,10 @@ const GUIDE = [
   { id: "scheme", name: "Scheme", where: "device", notes: ["A built-in Scheme (R7RS flavoured): define, lambda, let forms, named let, do, cond/case, quasiquote, define-record-type, syntax-rules macros, call/cc (escape only), guard, delay/streams, hash tables, strings, vectors", "Tail calls are proper and deep non-tail recursion does not overflow; a runaway program is stopped after a while", "Numbers are floating point (no exact fractions or big integers); load pulls in other files of the project; read-line needs Full mode"] },
   { id: "prolog", name: "Prolog", where: "device", notes: ["A built-in Prolog that follows SWI-Prolog: facts and rules, backtracking, cut, if-then-else, negation, catch/throw, assert and retract, DCG rules, op/3, strings, big integers, findall, bagof, setof, aggregate_all, format/2, assoc lists and the usual list library", "Put queries in the file as ?- member(X, [1,2,3]). and the answers print like the SWI-Prolog prompt; :- initialization(main). runs main after the file is loaded", "No modules, no tabling, and no files or sockets; read/1 needs Full mode. Use the .pro or .prolog extension (.pl stays Perl)"] },
   { id: "forth", name: "Forth", where: "device", notes: ["A built-in Forth with 32-bit cells: stack words, math and logic, : ; definitions, IF/ELSE/THEN, DO/LOOP/+LOOP, BEGIN/UNTIL/WHILE/REPEAT, CASE, VARIABLE, CONSTANT, VALUE, CREATE/ALLOT, ., .\" S\" TYPE, .S", "Loops and IF also work directly at the top level, and an error shows the stack", "ASK reads a line at the top level; no file words, floating point or DOES>"] },
+  { id: "awk", name: "AWK", where: "device", notes: ["A built-in AWK (POSIX, with the common gawk extras): patterns and actions, BEGIN/END, ranges, fields ($1, NF), FS/OFS/RS, associative arrays, functions, printf, getline, split, sub/gsub/gensub, match, asort", "Name the input files in a comment: # input: data.txt (more than one is fine). Without it, a program that reads input asks for lines in the terminal; an empty line ends them", "print > \"file\" shows what would be written at the end; system() and pipes to commands are not available"] },
+  { id: "tcl", name: "Tcl", where: "device", notes: ["A built-in Tcl 8.6: set, expr (with big integers), if/while/for/foreach/lmap, proc with defaults and args, upvar/uplevel/global, lists, dicts, arrays, string, format/scan, regexp/regsub, switch, catch/try/throw, apply", "gets stdin reads a line from the terminal; source loads another .tcl file of the project", "No Tk, sockets, files on disk, namespaces or TclOO"] },
+  { id: "bc", name: "bc", where: "device", notes: ["Arbitrary precision: integers of any size, and scale sets the digits after the point (it starts at 0, or 20 when the first line mentions -l)", "Variables, arrays, define with auto, if/while/for, ibase/obase, print and strings", "The math library is always there: s(x), c(x), a(x), l(x), e(x) and sqrt(x)"] },
+  { id: "befunge", name: "Befunge", where: "device", notes: ["Befunge-93 on an 80×25 grid that grows for bigger programs; p and g change and read the program as it runs", "& reads a number and ~ a character from the terminal; a runaway program can be stopped"] },
   { id: "batch", name: "Batch", where: "device", notes: ["Windows .bat and .cmd scripts run by a built-in interpreter: echo, set, set /a, set /p, if, for (also /l and /f), goto, call, shift, setlocal, pipes, redirects and more", "Your project's files are the disk: type, copy, dir, find and findstr work on them; call other .bat files", "timeout and ping waits are shortened to a few seconds"] },
   { id: "brainfuck", name: "Brainfuck", where: "device", notes: ["The eight commands on a tape of 30,000 byte cells that grows; everything else in the file is a comment", ", reads from the box that asks for input; unmatched brackets are reported with their line"] },
   { id: "csharp", name: "C#", where: "online", notes: ["Modern .NET. Write bare statements, or a class with Main", "Format with clang-format"] },
@@ -5350,6 +5383,9 @@ const GUIDE = [
   { id: "php", name: "PHP", where: "online", notes: ["PHP 8.3"] },
   { id: "ruby", name: "Ruby", where: "online", notes: ["Ruby 2.7"] },
   { id: "swift", name: "Swift", where: "online", notes: ["Swift 5.2"] },
+  { id: "cuda", name: "CUDA", where: "online", notes: ["NVCC 13.5 on a machine with a real GPU: __global__ kernels, <<<blocks, threads>>> launches, cudaMalloc and cudaMemcpy", "printf inside kernels works too"] },
+  { id: "carbon", name: "Carbon", where: "online", notes: ["Carbon trunk (experimental, it changes often): fn Run() is the entry point", "Core.Print prints a number, Core.PrintChar a character, Core.ReadChar reads one"] },
+  { id: "cmake", name: "CMake", where: "online", notes: ["Runs as a script (cmake -P): set, message, if, foreach, while, function, math, string and list work; building targets does not"] },
 ];
 
 function showLanguageGuide() {
@@ -5489,6 +5525,7 @@ async function boot() {
   power.onEditorReady();
   more.onEditorReady();
   editorx.onEditorReady();
+  mdBlocks?.onEditorReady();
   codeTools.onEditorReady();
   collab.onEditorReady();
   comments.onEditorReady();

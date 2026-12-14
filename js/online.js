@@ -55,6 +55,12 @@ export const ONLINE_LANGS = [
   L("vala", "Vala", ["vala"], null, { monaco: "vala", ce: { compiler: "valac05606", lang: "vala" }, note: "Vala 0.56" }),
   L("mojo", "Mojo", ["mojo"], null, { monaco: "mojo", ce: { compiler: "mojo_1_2_0", lang: "mojo" }, note: "Mojo 1.2" }),
   L("modula2", "Modula-2", ["mod"], null, { monaco: "modula2", ce: { compiler: "gm2162", lang: "modula2" }, note: "GNU Modula-2 (GCC 16)" }),
+  L("carbon", "Carbon", ["carbon"], null, { monaco: "carbon", ce: { compiler: "carbon-x86-trunk", lang: "carbon" }, note: "Carbon (trunk, experimental): Core.Print for numbers, Core.PrintChar and Core.ReadChar" }),
+  L("hylo", "Hylo", ["hylo"], null, { monaco: "hylo", ce: { compiler: "hylotrunk", lang: "hylo" }, note: "Hylo (trunk, experimental)" }),
+  L("hook", "Hook", ["hk"], null, { monaco: "hook", ce: { compiler: "hook010", lang: "hook" }, note: "Hook 0.1" }),
+  L("cuda", "CUDA", ["cu", "cuh"], null, { monaco: "cpp", ce: { compiler: "nvcc135u1", lang: "cuda" }, note: "NVCC 13.5 on a real GPU: kernels, cudaMalloc and cudaMemcpy work" }),
+  L("cmake", "CMake", ["cmake"], null, { monaco: "cmake", ce: { compiler: "cmake-4_5_1", lang: "cmakescript" }, stderrOut: true, note: "CMake 4.5 in script mode (cmake -P): message, set, foreach, math, string, list" }),
+  L("llvm", "LLVM IR", ["ll"], null, { monaco: "llvm", ce: { compiler: "irclangtrunk", lang: "llvm" }, note: "Built and run with clang (trunk); call printf or puts to print" }),
   L("basic", "FreeBASIC", ["bas"], 47, { monaco: "freebasic", note: "FreeBASIC 1.07" }),
   L("octave", "Octave", ["m"], 66, { monaco: "octave", note: "GNU Octave 5.1. Shares .m with Objective-C: a .m file is Objective-C if it has #import, @interface or int main(...)." }),
 ];
@@ -74,7 +80,7 @@ export function readsInput(lang, code) {
     ruby: /\bgets\b|STDIN|\$stdin/, perl: /<STDIN>|<>/, dart: /stdin\./, scala: /StdIn|scala\.io/, r: /readLines|scan\s*\(|readline/,
     haskell: /\bgetLine\b|getContents|interact/, elixir: /IO\.(gets|read)/, pascal: /\bread(ln)?\b/i, fortran: /\bread\s*\(/i, groovy: /System\.in|\.nextLine|readLine/,
     bash: /\bread\b/, julia: /\breadline\s*\(|readlines|stdin/, zig: /getStdIn|stdin/, nim: /readLine|stdin/, crystal: /\bgets\b|STDIN/, ada: /Get_Line|\bGet\s*\(/,
-    odin: /os\.stdin|bufio/, raku: /\bget\b|\bprompt\b|\$\*IN|lines\(\)/, vala: /stdin\.read_line|stdin\./, mojo: /\binput\s*\(/, modula2: /ReadString|ReadInt|ReadCard|\bRead\s*\(/,
+    odin: /os\.stdin|bufio/, carbon: /ReadChar/, hylo: /readLine/, hook: /\breadln\b|stdin/, cuda: /\bcin\b|\bscanf\s*\(|\bgetline\s*\(|getchar/, llvm: /@(scanf|getchar|fgets)\b/, cmake: /$^/, raku: /\bget\b|\bprompt\b|\$\*IN|lines\(\)/, vala: /stdin\.read_line|stdin\./, mojo: /\binput\s*\(/, modula2: /ReadString|ReadInt|ReadCard|\bRead\s*\(/,
     basic: /\b(Input|Line\s+Input)\b/i, octave: /\binput\s*\(|fgetl|fgets|scanf/, ocaml: /read_line|input_line/, d: /readln|stdin/, erlang: /io:(get_line|read)/, lisp: /read-line|\(read\)/, prolog: /\bread(_term|_line_to_string|_line_to_codes)?\s*\(|get_char\s*\(/, cobol: /ACCEPT/i,
     clojure: /\(read-line\)|\(read\)|\*in\*|line-seq/, fsharp: /Console\s*\.\s*(ReadLine|Read|In)\b|stdin\./, vb: /Console\s*\.\s*(ReadLine|Read|In)\b|\bInputBox\b/,
     objc: /\b(scanf|gets|fgets|getchar|fscanf)\s*\(|fileHandleWithStandardInput|readDataToEndOfFile/,
@@ -152,6 +158,8 @@ async function compilerExplorer(lang, prep, stdin, signal) {
     const base = { provider: "godbolt.org", time: (j.execTime || 0) / 1000, memory: 0, stdout: "", stderr: "", compile: "" };
     if (!j.didExecute && j.code !== 0) return { ...base, ok: false, kind: "compile", compile: buildText || ceText(j.stderr) };
     const ok = j.code === 0;
+    // CMake prints message() to standard error: that is the program's output, not an error
+    if (lang.stderrOut && ok) return { ...base, ok, kind: "", stdout: ceText([...(j.stdout || []), ...(j.stderr || [])]), stderr: "", time: (j.execTime || 0) / 1000 };
     return { ...base, ok, kind: ok ? "" : "runtime", stdout: ceText(j.stdout), stderr: ceText(j.stderr), time: (j.execTime || 0) / 1000 };
   } catch (e) {
     if (isAbort(e, signal) || e.transient !== undefined) throw e;

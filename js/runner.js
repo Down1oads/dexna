@@ -1,10 +1,14 @@
-// Dexna runner worker: runs JavaScript, TypeScript (pre-compiled), Lua, SQL, Batch, PowerShell, Scheme, Forth and Brainfuck.
+// Dexna runner worker: runs JavaScript, TypeScript (pre-compiled), Lua, SQL, Batch, PowerShell, Scheme, Forth, Prolog, AWK, Tcl, bc, Befunge and Brainfuck.
 // One fresh worker per run; the main thread terminates it to stop a program.
 import { runBatch, runBrainfuck } from "./interp.js";
 import { runPowerShell } from "./powershell.js";
 import { runScheme } from "./scheme.js";
 import { runForth } from "./forth.js";
 import { runProlog } from "./prolog.js";
+import { runAwk } from "./awk.js";
+import { runTcl } from "./tcl.js";
+import { runBc } from "./bc.js";
+import { runBefunge } from "./befunge.js";
 import { runBasic } from "./basic.js";
 const post = (type, data = {}) => self.postMessage({ type, ...data });
 const out = (text) => post("stdout", { text });
@@ -386,6 +390,10 @@ async function runInterp(m) {
     if (m.lang === "gwbasic") { const code = await runBasic({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "scheme") { const code = await runScheme({ files: m.files, entry: m.entry, io: { ...io, inputSync: (p) => readInputSync(p) } }); if (code) ok = false; }
     else if (m.lang === "prolog") { const code = await runProlog({ files: m.files, entry: m.entry, io: { ...io, inputSync: (p) => readInputSync(p) } }); if (code) ok = false; }
+    else if (m.lang === "awk") { const code = await runAwk({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
+    else if (m.lang === "tcl") { const code = await runTcl({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
+    else if (m.lang === "bc") { const code = await runBc({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
+    else if (m.lang === "befunge") { const code = await runBefunge({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "forth") { const code = await runForth({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "powershell") { const code = await runPowerShell({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "batch") { const code = await runBatch({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
@@ -396,7 +404,7 @@ async function runInterp(m) {
 
 async function run(m) {
   SAB = m.sab || null;
-  if (m.lang === "batch" || m.lang === "brainfuck" || m.lang === "powershell" || m.lang === "scheme" || m.lang === "forth" || m.lang === "prolog" || m.lang === "gwbasic") return runInterp(m);
+  if (m.lang === "batch" || m.lang === "brainfuck" || m.lang === "powershell" || m.lang === "scheme" || m.lang === "forth" || m.lang === "prolog" || m.lang === "gwbasic" || m.lang === "awk" || m.lang === "tcl" || m.lang === "bc" || m.lang === "befunge") return runInterp(m);
   if (m.lang === "javascript" || m.lang === "typescript") return runJs(m);
   if (m.lang === "lua") return runLua(m);
   if (m.lang === "sql") return runSql(m);

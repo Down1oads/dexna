@@ -98,12 +98,31 @@ const TYPES = {
   pro: ["Pr", "#e61b23"], cob: ["Cb", "#005ca5"], asm: ["As", "#6e4c13"], f95: ["Fo", "#734f96"], jl: ["Jl", "#9558b2"], zig: ["Zg", "#f7a41d"], nim: ["Nm", "#c9a227"],
   cr: ["Cr", "#2e2e2e"], adb: ["Ad", "#02a8ef"], odin: ["Od", "#3882d2"], raku: ["Rk", "#7b5ea7"], vala: ["Va", "#7239b3"], mojo: ["Mo", "#ff4c1f"], mod: ["M2", "#5a6e8c"],
   bas: ["Ba", "#2f6db5"], d: ["D", "#b03931"], lisp: ["Ls", "#3f6e9a"], f90: ["Fo", "#734f96"], m: ["M", "#438eff"], lua: ["Lu", "#3b4a9c"], mjs: ["Js", "#c9a515"], sh: ["$", "#4d8a4a"], xml: ["<>", "#8f5bb8"],
+  // languages that run on the device
+  bat: ["Bt", "#4b5a68"], cmd: ["Bt", "#4b5a68"], bf: ["Bf", "#2f2f2f"], ps1: ["PS", "#1f5fa8"], psm1: ["PS", "#1f5fa8"], scm: ["Sm", "#1e4aa0"], ss: ["Sm", "#1e4aa0"],
+  fth: ["Fh", "#7a3e1d"], "4th": ["Fh", "#7a3e1d"], forth: ["Fh", "#7a3e1d"], prolog: ["Pr", "#e61b23"], logo: ["Lg", "#2f8f46"], lg: ["Lg", "#2f8f46"],
+  awk: ["Aw", "#b0247f"], tcl: ["Tc", "#1d5a8a"], bc: ["bc", "#5b6f2e"], bf93: ["Be", "#7a3cd6"], b93: ["Be", "#7a3cd6"], befunge: ["Be", "#7a3cd6"],
+  htm: ["<>", "#d1532c"], cxx: ["C+", "#00599c"], cjs: ["Js", "#c9a515"], cts: ["Ts", "#2f74c0"], mts: ["Ts", "#2f74c0"],
+  // online
+  carbon: ["Ca", "#3d3d3d"], hylo: ["Hy", "#0f6b8a"], hk: ["Hk", "#b5441a"], cu: ["Cu", "#5f9400"], cuh: ["Cu", "#5f9400"], cmake: ["Cm", "#064f8c"], ll: ["LL", "#2a6fa8"],
+  // editing only
+  jsx: ["Rx", "#1b93b5"], tsx: ["Rt", "#235a97"], vue: ["V", "#2f9e6e"], svelte: ["Sv", "#e0400a"], scss: ["Ss", "#c2537f"], sass: ["Ss", "#c2537f"], less: ["Le", "#1d365d"],
+  graphql: ["Gq", "#d0008a"], gql: ["Gq", "#d0008a"], dockerfile: ["Dk", "#1d87d6"], mk: ["Mk", "#5f6f78"], proto: ["Pb", "#3b7dc4"], tf: ["Tf", "#7b42bc"], tfvars: ["Tf", "#7b42bc"], hcl: ["Tf", "#7b42bc"],
+  sol: ["So", "#4a4a6a"], wgsl: ["Wg", "#005a9c"], glsl: ["Gl", "#4f7c99"], vert: ["Gl", "#4f7c99"], frag: ["Gl", "#4f7c99"], hlsl: ["Hl", "#5a4f99"], coffee: ["Co", "#6f4e37"],
+  hbs: ["Hb", "#d66a20"], handlebars: ["Hb", "#d66a20"], twig: ["Tw", "#4f8f36"], pug: ["Pg", "#a86454"], liquid: ["Lq", "#3b7fc9"], mdx: ["Mx", "#c88400"], rst: ["Re", "#3a3a3a"],
+  sv: ["Vl", "#5c62c5"], svh: ["Vl", "#5c62c5"], v: ["Vl", "#5c62c5"], qs: ["Q#", "#5c2d91"], bicep: ["Bi", "#3b86a8"], cypher: ["Cy", "#0079a8"], rq: ["Sp", "#0c4597"], sparql: ["Sp", "#0c4597"],
+  cshtml: ["Rz", "#512bd4"], razor: ["Rz", "#512bd4"], gradle: ["Gr", "#02303a"], kts: ["Kt", "#7f52ff"], mips: ["Mi", "#8a5a2b"], s: ["Mi", "#8a5a2b"], tex: ["Te", "#3d6117"], nix: ["Nx", "#5277c3"],
+  gitignore: ["Gi", "#d0482b"], env: ["En", "#7a7a2a"], editorconfig: ["Ec", "#6b6b6b"], lock: ["Lk", "#8a8a8a"], log: ["Lo", "#6a7888"],
 };
+
+// files that are known by their whole name: the "extension" their badge and language come from
+export const NAME_EXT = { dockerfile: "dockerfile", containerfile: "dockerfile", makefile: "mk", gnumakefile: "mk", "cmakelists.txt": "cmake", ".gitignore": "gitignore", ".dockerignore": "gitignore", ".env": "env", ".editorconfig": "editorconfig", "package-lock.json": "lock", "yarn.lock": "lock", "cargo.lock": "lock" };
 
 let fileIconStyle = "color"; // "color", "simple" (grey badges) or "none" (a plain page)
 export function setFileIconStyle(style) { fileIconStyle = style; }
 export function fileIconSvg(path) {
-  const ext = path.split(".").pop().toLowerCase();
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  const ext = NAME_EXT[name] ?? name.split(".").pop();
   const t = TYPES[ext];
   if (!t || fileIconStyle === "none") return iconSvg("file", "ft");
   const label = t[0], color = fileIconStyle === "simple" ? "var(--fg-faint)" : t[1];

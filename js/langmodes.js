@@ -37,6 +37,90 @@ export const MODES = {
       S("macro", "syntax-rules macro", "(define-syntax ${1:name}\n  (syntax-rules ()\n    ((_ ${2:args} ...) ${0})))"),
     ],
   },
+  awk: {
+    mode: { line: "#", strings: ['"'] },
+    keywords: "BEGIN END function if else while for do break continue next nextfile exit return delete in getline print printf",
+    builtins: "length substr index split sub gsub gensub match sprintf sin cos atan2 exp log sqrt int rand srand tolower toupper close fflush systime strftime asort asorti NR NF FNR FS OFS ORS RS FILENAME SUBSEP RSTART RLENGTH ENVIRON ARGC ARGV CONVFMT OFMT",
+    snippets: [
+      S("BEGIN", "BEGIN block", "BEGIN {\n\t${0}\n}"),
+      S("END", "END block", "END {\n\t${0}\n}"),
+      S("for", "for loop", "for (${1:i} = 1; ${1:i} <= ${2:NF}; ${1:i}++) {\n\t${0}\n}"),
+      S("forin", "for (key in array)", "for (${1:k} in ${2:arr}) {\n\t${0}\n}"),
+      S("function", "function", "function ${1:name}(${2:args}) {\n\t${0}\n}"),
+      S("printf", "printf", 'printf "${1:%s\\n}", ${0}'),
+      S("input", "input files", "# input: ${0:data.txt}"),
+    ],
+  },
+  bc: {
+    mode: { line: "#", block: ["/*", "*/"], strings: ['"'] },
+    keywords: "if else while for break continue return define auto quit halt print",
+    builtins: "scale ibase obase last length sqrt s c a l e abs",
+    snippets: [
+      S("define", "function", "define ${1:name}(${2:n}) {\n\tauto ${3:i}\n\t${0}\n\treturn (${2:n})\n}"),
+      S("for", "for loop", "for (${1:i} = 0; ${1:i} < ${2:10}; ${1:i}++) {\n\t${0}\n}"),
+      S("scale", "digits after the point", "scale = ${0:20}"),
+    ],
+  },
+  carbon: {
+    mode: { line: "//", strings: ['"'], chars: true },
+    keywords: "package library import api impl fn var let returned return if else while for in break continue match case default class base abstract virtual extend interface constraint choice adapt alias namespace where as and or not is self Self true false private protected friend template type auto",
+    types: "i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f16 f32 f64 bool String Core",
+    builtins: "Print PrintChar ReadChar Range",
+    snippets: [
+      S("fn", "function", "fn ${1:Name}(${2:x: i32}) -> ${3:i32} {\n\t${0}\n}"),
+      S("Run", "entry point", "fn Run() {\n\t${0}\n}"),
+      S("var", "variable", "var ${1:x}: ${2:i32} = ${0:0};"),
+      S("while", "while", "while (${1:condition}) {\n\t${0}\n}"),
+      S("class", "class", "class ${1:Name} {\n\t${0}\n}"),
+    ],
+  },
+  hylo: {
+    mode: { line: "//", block: ["/*", "*/"], nest: true, strings: ['"'] },
+    keywords: "public fun let var inout sink set yield return if else while for in do break continue type trait conformance extension import subscript property init deinit static where any some true false nil match case",
+    types: "Int Int8 Int16 Int32 Int64 UInt Double Float Bool String Void Never Array",
+    builtins: "print precondition",
+    snippets: [
+      S("main", "main", "public fun main() {\n\t${0}\n}"),
+      S("fun", "function", "fun ${1:name}(_ ${2:x}: ${3:Int}) -> ${4:Int} {\n\t${0}\n}"),
+      S("while", "while", "while ${1:condition} {\n\t${0}\n}"),
+    ],
+  },
+  hook: {
+    mode: { line: "//", strings: ['"', "'"] },
+    keywords: "fn let var mut if else while do for in loop break continue return match struct import from as true false nil and or not",
+    builtins: "println print readln len type to_string to_int cap is_empty",
+    snippets: [
+      S("fn", "function", "fn ${1:name}(${2:x}) {\n\t${0}\n}"),
+      S("for", "for loop", "for (var ${1:i} = 0; ${1:i} < ${2:10}; ${1:i}++) {\n\t${0}\n}"),
+      S("println", "println", "println(${0});"),
+    ],
+  },
+  llvm: {
+    mode: { line: ";", strings: ['"'], hash: true },
+    keywords: "define declare global constant private internal external linkonce weak common appending dllimport dllexport hidden protected default unnamed_addr local_unnamed_addr align section ret br switch indirectbr invoke resume unreachable add fadd sub fsub mul fmul udiv sdiv fdiv urem srem frem shl lshr ashr and or xor extractelement insertelement shufflevector extractvalue insertvalue alloca load store fence cmpxchg atomicrmw getelementptr inbounds trunc zext sext fptrunc fpext fptoui fptosi uitofp sitofp ptrtoint inttoptr bitcast addrspacecast icmp fcmp phi select call tail musttail eq ne ugt uge ult ule sgt sge slt sle oeq ogt oge olt ole one ord ueq une uno to label nsw nuw exact nounwind noinline readonly attributes target datalayout triple type zeroinitializer undef poison null true false",
+    types: "i1 i8 i16 i32 i64 i128 half float double fp128 void ptr x86_fp80 opaque metadata",
+    builtins: "printf puts putchar scanf getchar malloc free",
+    snippets: [
+      S("define", "function", "define ${1:i32} @${2:name}(${3:i32 %x}) {\nentry:\n\t${0}\n\tret ${1:i32} 0\n}"),
+      S("printf", "call printf", 'call i32 (ptr, ...) @printf(ptr @${1:fmt}, ${0:i32 %x})'),
+    ],
+  },
+  cmake: {
+    mode: { line: "#", strings: ['"'], ignoreCase: true },
+    keywords: "if elseif else endif foreach endforeach while endwhile function endfunction macro endmacro return break continue block endblock set unset option list string math message include project add_executable add_library target_link_libraries target_include_directories find_package cmake_minimum_required file get_filename_component RANGE IN LISTS ITEMS AND OR NOT EQUAL LESS GREATER STREQUAL MATCHES DEFINED EXISTS STATUS WARNING FATAL_ERROR EXPR APPEND LENGTH GET TOUPPER TOLOWER REPLACE",
+    snippets: [
+      S("foreach", "foreach", "foreach(${1:item} ${2:IN ITEMS a b c})\n\t${0}\nendforeach()"),
+      S("if", "if", "if(${1:condition})\n\t${0}\nendif()"),
+      S("function", "function", "function(${1:name} ${2:arg})\n\t${0}\nendfunction()"),
+      S("message", "message", 'message("${0}")'),
+    ],
+  },
+  makefile: {
+    mode: { line: "#", strings: ['"', "'"] },
+    keywords: "ifeq ifneq ifdef ifndef else endif include define endef export override .PHONY",
+    builtins: "wildcard patsubst subst filter filter-out foreach shell notdir dir basename addprefix addsuffix sort word words",
+    snippets: [S("target", "rule", "${1:target}: ${2:deps}\n\t${0}")],
+  },
   forth: {
     mode: { line: "\\" },
     keywords: ": ; if else then do ?do loop +loop begin until while repeat again case of endof endcase leave exit recurse variable constant value to create allot does>",
@@ -589,6 +673,9 @@ export function registerLanguageModes(monaco) {
     ] },
   });
   L.setLanguageConfiguration("logo", { comments: { lineComment: ";" }, brackets: [["[", "]"], ["(", ")"]], autoClosingPairs: [{ open: "[", close: "]" }, { open: "(", close: ")" }] });
+  // Befunge-93: a 2D grid of one-character instructions
+  if (!L.getLanguages().some((l) => l.id === "befunge")) L.register({ id: "befunge", extensions: [".bf93", ".b93", ".befunge"], aliases: ["Befunge"] });
+  L.setMonarchTokensProvider("befunge", { tokenizer: { root: [[/"[^"]*"?/, "string"], [/[<>^v?_|#]/, "keyword"], [/[0-9]/, "number"], [/[+\-*\/%!`:\\$]/, "operator"], [/[.,&~pg]/, "predefined"], [/@/, "type"]] } });
   // Forth: comments, strings, numbers, control words and defining words
   if (!L.getLanguages().some((l) => l.id === "forth")) L.register({ id: "forth", extensions: [".fth", ".4th", ".forth"], aliases: ["Forth"] });
   L.setMonarchTokensProvider("forth", {
