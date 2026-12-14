@@ -1952,3 +1952,21 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 /* the bottom panel's tab strip scrolls sideways: fade its right edge so cut-off tabs read as more to scroll to */
 .panel-tabs { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 20px; }
 :root[data-theme="light"] #overlay:not(.hidden) { background: rgba(20, 24, 40, .2); }
+
+/* Editing, workspace and developer kits (editkit.js, workkit.js, devkit.js) */
+:root { --ek-mark-0: #f5b041; --ek-mark-1: #56d4dd; --ek-mark-2: #c084fc; --ek-mark-3: #4ade80; --ek-mark-4: #f472b6; --ek-mark-5: #60a5fa; }
+.ek-mark { border-radius: 2px; }
+.ek-mark-0 { background: color-mix(in srgb, var(--ek-mark-0) 34%, transparent); }
+.ek-mark-1 { background: color-mix(in srgb, var(--ek-mark-1) 34%, transparent); }
+.ek-mark-2 { background: color-mix(in srgb, var(--ek-mark-2) 34%, transparent); }
+.ek-mark-3 { background: color-mix(in srgb, var(--ek-mark-3) 34%, transparent); }
+.ek-mark-4 { background: color-mix(in srgb, var(--ek-mark-4) 34%, transparent); }
+.ek-mark-5 { background: color-mix(in srgb, var(--ek-mark-5) 34%, transparent); }
+.ek-info .modal-body { max-height: 62vh; overflow: auto; }
+.ek-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ek-table td { padding: 5px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); vertical-align: top; }
+.ek-table td:first-child { width: 42%; white-space: nowrap; }
+.ek-table code { font: 12px var(--mono); }
+.ek-sym { display: inline-block; min-width: 22px; text-align: center; font-size: 15px; }
+.dk-cron-text { color: var(--fg) !important; font-size: 14px; }
+.dk-runs { margin: 4px 0 0; padding-left: 22px; font: 12.5px/1.7 var(--mono); color: var(--fg-dim); }

@@ -221,6 +221,19 @@ Built with [WebLLM](https://github.com/mlc-ai/web-llm) and [Qwen2.5-Coder](https
 - **Project statistics** (View menu): files, lines of code, comments and blank lines per language, and the largest files.
 - Cursor style, relative line numbers and smooth caret animation in Settings.
 
+### 100 more commands (command palette)
+
+- **Editing at the cursor**: Insert Number Sequence at Cursors (`1`, `0, 5`, `001`, `a`), Toggle Quotes (`'` `"` `` ` ``), Swap the Two Selections, Rotate Selections, Duplicate Line and Increment Its Number (`item07` becomes `item08`), Select All Matches of a Regular Expression (a cursor on each), Insert Symbol (arrows, math, Greek, currency, box drawing, keyboard keys), Insert Color (color picker), Insert Path to a Project File (relative to the current file), Insert File Header Comment, Paste as a String Literal, Copy Without Indentation, Copy Path and Line Number, Move Selection to a New File, Scroll Cursor to the Middle.
+- **Looking at text**: Selection Statistics (words, characters, bytes, sentences, reading time, sum and average of the numbers), Word Frequency (pick a word to select it everywhere), Show Character Info (code point, UTF-8 bytes, HTML, JavaScript and Python escapes), Highlight Word Everywhere in up to six colours, Compare the Two Selections, Look Up Word in the Language Docs.
+- **Lines**: Keep Only Lines Matching, Remove Lines Matching (text or `/regex/i`), Add Text to the Start or End of Each Line, Sort Lines by Column (numbers sort as numbers, `2 desc` for largest first), Format as a Text Table (CSV, TSV, Markdown or spaced columns drawn with box characters).
+- **Debugging**: Log Selected Expression writes a debug print for the selected name on the next line, in the file's language (`print(f"{x=}")`, `console.log("x:", x)`, `dbg!(&x)` and 16 more); Remove Debug Logs takes them out again.
+- **Languages**: Markdown: Toggle Checkbox, Insert Link (uses a copied URL), Insert Table, Insert Image from the Project, Insert Footnote, Next and Previous Heading. HTML: Remove Surrounding Tag, Go to Matching Tag. JavaScript: Convert require() to import, Sort Import Statements. Python: Put Script Code under `if __name__ == "__main__"`.
+- **Tabs**: Next and Previous Editor Tab (Ctrl+Alt+PageDown / PageUp), Move Tab Left and Right, Sort Tabs by Name, Pin or Unpin, Close Other Editors, Close All, Close to the Right, Close Saved Editors (keeps the ones with unsaved edits). Pinned tabs are never closed by these.
+- **Files**: Revert File and Show Unsaved Changes (with auto save off), Copy Path, Copy File Name, Reveal in Explorer, Collapse All Folders, Rename, Duplicate, Delete, New File in This File's Folder, File Info (size, lines, indentation, line endings, trailing spaces).
+- **Whole project**: Copy File Tree as Text, Copy Project as One Markdown Document, Find Duplicate Files, Find Empty Files, Find Long Lines, Find Broken Links in Markdown Files, Trim Trailing Whitespace / Add Missing Final Newlines / Convert Tab Indentation to Spaces / Convert to LF in All Files (each asks first and lists the files), Rename Files with a Pattern (regex with `$1`, shows every rename first and refuses clashes), Add README.md made from the project, Add .editorconfig made from your settings.
+- **Quick toggles**: line numbers, relative line numbers, whitespace, sticky scroll, breadcrumbs, the tab bar, centered layout, maximized panel, bracket colours, indentation guides, folding, ligatures, cursor style, format on save, auto save, suggestions while typing, auto closing brackets, inlay hints.
+- **Developer references**: Explain Cron Schedule (in words, with the next five run times), HTTP Status Codes, ASCII Table, Insert a Common Regular Expression (email, URL, IP, dates, UUID, semver and 20 more), Insert Sample Data (made-up people as CSV, JSON, SQL, Python or JavaScript), Copy Terminal Output.
+
 ## Source Control
 
 A local history for every project, like a small Git with no setup: open **Source Control** (Ctrl+Shift+G).
@@ -364,6 +377,7 @@ After you have opened Dexna once, it works without a connection: its own files, 
 | `js/starters.js` | The preset each new project starts with |
 | `js/awk.js`, `js/tcl.js`, `js/bc.js`, `js/befunge.js` | The built-in AWK, Tcl, bc and Befunge-93 interpreters |
 | `js/tasks.js` | The task runner (`tasks.json`) |
+| `js/editkit.js`, `js/workkit.js`, `js/devkit.js` | Editing commands at the cursor, tab, file and project commands with the quick toggles, and the developer references and generators |
 | `js/branches.js` | Git branches, three-way merge and stash on top of local Source Control |
 | `js/extras.js` | The diff viewer, change markers, bookmarks, TODOs, text commands, code images, Zen mode, Vim keys, the calculator, statistics and the Markdown preview |
 | `js/plus.js` | The shell, CSV / JSON / SVG previews, the focus timer, coding activity, templates and notes |

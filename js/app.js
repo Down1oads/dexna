@@ -13,6 +13,9 @@ import { createTableEdit } from "./tableedit.js";
 import { createEditorX } from "./editorx.js";
 import { createBranches } from "./branches.js";
 import { createTasks } from "./tasks.js";
+import { createEditKit } from "./editkit.js";
+import { createWorkKit } from "./workkit.js";
+import { createDevKit } from "./devkit.js";
 import { createMdBlocks } from "./mdblocks.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
@@ -679,7 +682,7 @@ function openModal(node, onClose) {
 overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closeOverlay?.(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && closeOverlay) { e.preventDefault(); closeOverlay(); } });
 
-function promptDialog({ title, message, value = "", placeholder = "", okLabel = "OK", select }) {
+function promptDialog({ title, message, value = "", placeholder = "", okLabel = "OK", select, raw }) {
   return new Promise((resolve) => {
     let done = false;
     const input = h("input", { value, placeholder, spellcheck: "false" });
@@ -689,8 +692,8 @@ function promptDialog({ title, message, value = "", placeholder = "", okLabel = 
       h("div", { class: "modal-body" }, message ? h("p", {}, message) : null, input),
       h("div", { class: "modal-foot" },
         h("button", { class: "btn", onclick: () => finish(null) }, "Cancel"),
-        h("button", { class: "btn primary", onclick: () => finish(input.value.trim()) }, okLabel)));
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finish(input.value.trim()); } });
+        h("button", { class: "btn primary", onclick: () => finish(raw ? input.value : input.value.trim()) }, okLabel)));
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finish(raw ? input.value : input.value.trim()); } });
     openModal(node, () => finish(null));
     input.focus();
     if (select) input.setSelectionRange(...select); else input.select();
@@ -5076,6 +5079,8 @@ const API = {
   mkdir: (d) => { addDirs(d); persistProject(); renderTree(); }, rmdir: (d) => { project.dirs = project.dirs.filter((x) => x !== d && !x.startsWith(d + "/")); persistProject(); renderTree(); },
   canPreview: (p) => !!plus?.canPreview(p), movePath: (a, b) => movePath(a, b), runFile: (path) => runFile({ path }), createProject: (tpl, name) => createProject(tpl, name), refreshHome: () => homeOpen && renderHome(),
 };
+// internals for the workspace and editing commands (workkit.js, editkit.js)
+API.ws = { dirty, commitDirty, closeTab, allTabs, isPinned, togglePin, renderTabs, renderTree, expandTo, selectTreeRow, renameDialog, newFileDialog, deletePath, duplicateFile, createFile, relPath };
 extras = createExtras(API);
 COMMANDS.push(...extras.commands);
 COMMANDS.push(...createBranches(API, extras.scm).commands);
@@ -5114,6 +5119,7 @@ COMMANDS.push(...plus.commands);
 COMMANDS.push(...createTableEdit(API).commands);
 tasks = createTasks(API, plus);
 COMMANDS.push(...tasks.commands);
+COMMANDS.push(...createEditKit(API).commands, ...createWorkKit(API).commands, ...createDevKit(API).commands);
 mdBlocks = createMdBlocks(API, { extForFence, nameOf: (ext) => RUN_LANG_NAME[runLangOf("x." + ext)] || ext });
 COMMANDS.push(...mdBlocks.commands);
 API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) renderHome(); };
@@ -5298,12 +5304,12 @@ function quickOpen(prefix = "") {
 }
 
 const MENUS = {
-  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
-  Text: extras.textMenu,
-  Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "-", "run-on-save"],
-  View: ["project-map", "find-cycles", "diagram-classes", "diagram-calls", "code-health", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
-  Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
+  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "wk-readme", "wk-editorconfig", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "wk-revert", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "wk-trim-all", "wk-lf-all", "wk-bulk-rename", "wk-dupes", "-", "rename-project", "duplicate-project", "delete-project"],
+  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "ek-seq", "ek-select-re", "ek-symbol", "ek-log", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
+  Text: [...extras.textMenu, "-", "ek-keep", "ek-drop", "ek-prefix", "ek-suffix", "ek-sort-col", "ek-texttable", "ek-stats"],
+  Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "dk-term-copy", "-", "run-on-save"],
+  View: ["project-map", "find-cycles", "diagram-classes", "diagram-calls", "code-health", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "wk-ln", "wk-ws", "wk-sticky", "wk-crumbs", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
+  Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "dk-http", "dk-ascii", "dk-cron", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
 };
 function buildMenus() {
   const bar = $("#menus");
