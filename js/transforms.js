@@ -1,6 +1,7 @@
 // Transform Selection: a list of everyday text conversions you pick by name (HTML entities, colour formats, px and rem,
 // timestamps and dates, hashes, wrapping, quoting, lists, slugs, JSON minify and prettify, CSV to a table, and more).
 // Each is a plain function of text (exported for tests), so it works on the selection, or on the whole file if nothing is selected.
+import { MORE } from "./transforms2.js";
 
 /* ---------- colours ---------- */
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -109,6 +110,7 @@ export const TRANSFORMS = [
   { id: "csv-md", group: "Data", label: "CSV to a Markdown table", desc: "Commas, semicolons or tabs, quoted cells too", run: csvToMarkdown },
   { id: "lorem", group: "Insert", label: "Lorem ipsum, three paragraphs", desc: "Placeholder text (replaces the selection)", run: () => lorem(3), insert: true },
 ];
+TRANSFORMS.push(...MORE);
 /** Runs a transform on text. Returns { text } or { error }. Exported for tests. */
 export async function runTransform(id, text) {
   const t = TRANSFORMS.find((x) => x.id === id); if (!t) return { error: "Unknown transform" };
@@ -123,7 +125,7 @@ export function createTransforms(A) {
     const sel = e.getSelection(), whole = sel.isEmpty(), range = whole ? m.getFullModelRange() : sel;
     A.quickPick({
       placeholder: whole ? "Transform the whole file: type to search, like color, px, hash, wrap…" : "Transform the selection: type to search, like color, px, hash, wrap…",
-      source: (q) => TRANSFORMS.filter((t) => !q || A.fuzzy(q, `${t.group} ${t.label} ${t.desc}`)).map((t) => ({ label: `${t.group}: ${t.label}`, desc: t.desc, run: () => apply(t.id, range, whole) })),
+      source: (q) => (q ? TRANSFORMS.map((t) => [t, `${t.group}: ${t.label}`.toLowerCase().includes(q.toLowerCase()) ? 0 : A.fuzzy(q, `${t.group} ${t.label}`) ? 1 : A.fuzzy(q, t.desc) ? 2 : 3]).filter((x) => x[1] < 3).sort((a, b) => a[1] - b[1]).map((x) => x[0]) : TRANSFORMS).map((t) => ({ label: `${t.group}: ${t.label}`, desc: t.desc, run: () => apply(t.id, range, whole) })),
     });
   }
   async function apply(id, range, whole) {
