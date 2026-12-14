@@ -12,6 +12,7 @@ import { createMore } from "./more.js";
 import { createTableEdit } from "./tableedit.js";
 import { createEditorX } from "./editorx.js";
 import { createBranches } from "./branches.js";
+import { createTasks } from "./tasks.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
 import { createPkgs } from "./pkgs.js";
@@ -138,6 +139,7 @@ let pro = null; // Error Lens and the REST client (pro.js)
 let nbTextMode = null; // a notebook opened as plain JSON instead
 // the screen for Python curses programs, over the terminal panel
 const cursesView = createCursesView({ reply: (t) => kernel?.reply(t), host: () => document.querySelector('.panel-view[data-panel="terminal"]') });
+let tasks = null; // task runner (tasks.js)
 let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templates, notes (plus.js)
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
@@ -5073,6 +5075,8 @@ COMMANDS.push(...look.commands);
 plus = createPlus(API);
 COMMANDS.push(...plus.commands);
 COMMANDS.push(...createTableEdit(API).commands);
+tasks = createTasks(API, plus);
+COMMANDS.push(...tasks.commands);
 API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) renderHome(); };
 API.flush = () => persistProject.flush();
 API.refreshLook = () => look?.updateBackdrop();
@@ -5204,6 +5208,7 @@ async function saveCommand() {
   collab?.onSaved();
   tweaks?.onSaved();
   power?.onSave();
+  tasks?.onSave();
   if (settings.testsOnSave && currentPath()?.endsWith(".py") && !state.busy) cmdById("tests-run-all")?.run();
 }
 
@@ -5534,7 +5539,7 @@ window.dexna = {
   openFile: (path) => openFile(path),
   api: API,
   collab: () => collab,
-  scm: () => extras?.scm,
+  scm: () => extras?.scm, tasks: () => tasks,
   fx: () => fx,
   lsp: (method, args) => lspCall(method, args),
   kernel: () => kernel,

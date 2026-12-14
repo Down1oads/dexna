@@ -241,7 +241,7 @@ export function createPlus(A) {
   const line = (...parts) => { const d = h("div", { class: "sh-line" }, ...parts); sh.out.append(d); return d; };
   const txt = (s, cls) => h("span", cls ? { class: cls } : {}, s);
   const fileLink = (p, label = p, lineNo) => h("a", { class: "sh-file", href: "#", onclick: (e) => { e.preventDefault(); A.openFile(p, lineNo ? { line: lineNo } : {}); } }, label);
-  const err = (s) => line(txt(s, "sh-err"));
+  const err = (s) => { sh.failed = true; return line(txt(s, "sh-err")); };
   const need = (args, n, usage) => { if (args.length < n) { err("usage: " + usage); return false; } return true; };
   const at = (p) => { const r = resolvePath(sh.cwd, p); if (r === null) err(`${p}: outside the project`); return r; };
   const textOf = (p) => A.textOf(p);
@@ -359,15 +359,21 @@ export function createPlus(A) {
     line(txt(promptText() + " ", "sh-prompt"), txt(raw, "sh-typed"));
     if (!raw) return;
     if (sh.hist.at(-1) !== raw) { sh.hist.push(raw); if (sh.hist.length > 200) sh.hist.shift(); A.LS.set("shellHistory", sh.hist); }
+    sh.failed = false;
     for (const part of raw.split(/\s*&&\s*/)) {
       const words = shellWords(part);
       const [name, ...args] = words;
       const c = CMDS[name];
       if (!c) { err(`${name}: unknown command. Type help to see the commands.`); break; }
       try { c.run.call(c, args); } catch (e) { err(`${name}: ${e.message}`); break; }
+      if (sh.failed) break;
     }
     sh.out.scrollTop = sh.out.scrollHeight;
+    return !sh.failed;
   }
+  // lets other modules (the task runner) print into the shell and add commands
+  const say = (text, cls = "sh-dim") => { line(txt(text, cls)); if (sh.out) sh.out.scrollTop = sh.out.scrollHeight; };
+  const addCommand = (name, def) => { CMDS[name] = def; };
   function complete() {
     const el = sh.input, v = el.value.slice(0, el.selectionStart);
     const words = v.split(/\s+/), last = words.at(-1);
@@ -586,5 +592,5 @@ export function createPlus(A) {
     { id: "tpl-new", label: "New Project from Template...", cat: "File", run: pickTemplate },
     { id: "tpl-delete", label: "Delete a Template...", cat: "File", run: deleteTemplate },
   ];
-  return { commands, onReady, onProjectLoaded, onRename, onFilesChanged, recordEdit, canPreview, previewPage, homeSection, exec, showActivity, startFocus, stopFocus, get templates() { return templates; } };
+  return { commands, onReady, onProjectLoaded, onRename, onFilesChanged, recordEdit, canPreview, previewPage, homeSection, exec, say, addCommand, showActivity, startFocus, stopFocus, get templates() { return templates; } };
 }
