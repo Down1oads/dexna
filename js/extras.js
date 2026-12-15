@@ -745,6 +745,84 @@ export function createExtras(A) {
     const tokenCss = [...document.querySelectorAll("style.monaco-colors")].map((s) => s.textContent).join("\n").replace(/<\/style/gi, "");
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_self"><style>${markdownCss(mdColors())}\n${tokenCss}</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid }, mdColors().type)}<\/script></head><body><main id="md">${await markdownBody(text, path)}</main></body></html>`;
   }
+  /** A slide deck: one section per slide, with keyboard navigation and an overview grid (slides.js). */
+  async function markdownDeck(slides, path, { light = false, start = 0, title = "Slides", inApp = false } = {}) {
+    const c = light ? { type: "light", bg: "#ffffff", fg: "#1f2328", muted: "#59636e", border: "#d1d9e0", accent: "#0969da", code: "#f6f8fa" } : mdColors();
+    const tokenCss = light ? "" : [...document.querySelectorAll("style.monaco-colors")].map((s) => s.textContent).join("\n").replace(/<\/style/gi, "");
+    const bodies = await Promise.all(slides.map((s) => markdownBody(s, path)));
+    const esc = (s) => String(s).replace(/[<&]/g, (x) => (x === "<" ? "&lt;" : "&amp;"));
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><base target="_blank"><style>${markdownCss(c)}
+${tokenCss}
+html, body { height: 100%; overflow: hidden; }
+body { padding: 0; max-width: none; font-size: clamp(15px, 2.1vw, 34px); }
+#deck { position: fixed; inset: 0; }
+.slide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 5vh 7vw 9vh; box-sizing: border-box; opacity: 0; visibility: hidden; transform: translateX(2%); transition: opacity .28s ease, transform .28s ease, visibility 0s .28s; overflow: hidden; }
+.slide.on { opacity: 1; visibility: visible; transform: none; transition: opacity .28s ease, transform .28s ease; }
+.slide.before { transform: translateX(-2%); }
+.slide-in { width: 100%; max-width: 30em; max-height: 100%; overflow: auto; }
+.slide.title .slide-in { text-align: center; }
+.slide.title h1, .slide.title h2 { border: 0; }
+.slide h1 { font-size: 2.1em; } .slide h2 { font-size: 1.6em; }
+.slide pre code { font-size: .72em; } .slide pre { font-size: 1em; }
+.slide-in > :first-child { margin-top: 0; } .slide-in > :last-child { margin-bottom: 0; }
+#bar { position: fixed; left: 0; bottom: 0; height: 3px; background: ${c.accent}; transition: width .28s ease; }
+#num { position: fixed; right: 18px; bottom: 12px; font: 13px "IBM Plex Sans", system-ui, sans-serif; color: ${c.muted}; }
+#help { position: fixed; left: 18px; bottom: 12px; font: 12px "IBM Plex Sans", system-ui, sans-serif; color: ${c.muted}; opacity: 0; transition: opacity .4s; }
+body:hover #help { opacity: .8; }
+body.overview { overflow: auto; }
+body.overview #deck { position: static; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 24px; font-size: 7px; }
+body.overview .slide { position: relative; opacity: 1; visibility: visible; transform: none; aspect-ratio: 16 / 9; border: 1px solid ${c.border}; border-radius: 8px; padding: 3em 4em; cursor: pointer; transition: border-color .15s; }
+body.overview .slide:hover, body.overview .slide.on { border-color: ${c.accent}; }
+body.overview .slide-in { overflow: hidden; pointer-events: none; }
+body.overview #bar, body.overview #num, body.overview #help { display: none; }
+@media print { html, body { height: auto; overflow: visible; } #deck { position: static; } .slide { position: relative; opacity: 1; visibility: visible; transform: none; height: 100vh; break-after: page; } #bar, #num, #help { display: none; } }
+@media (prefers-reduced-motion: reduce) { .slide, .slide.on, #bar { transition: none; } }
+</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid }, c.type)}<\/script></head><body>
+<div id="deck">${bodies.map((b, i) => `<section class="slide${/^\s*<h[12][^>]*>[\s\S]*?<\/h[12]>\s*(<p[^>]*>[\s\S]*?<\/p>\s*)?$/.test(b) ? " title" : ""}" data-i="${i}"><div class="slide-in">${b}</div></section>`).join("")}</div>
+<div id="bar"></div><div id="num"></div><div id="help">Arrows or Space to move · O overview · F full screen${inApp ? " · Esc close" : ""}</div>
+<script>(() => {
+  const slides = [...document.querySelectorAll(".slide")], IN_APP = ${inApp ? "true" : "false"};
+  let cur = Math.min(Math.max(0, ${Number(start) || 0}), slides.length - 1);
+  const m = location.hash.match(/^#(\\d+)$/); if (m) cur = Math.min(Math.max(0, m[1] - 1), slides.length - 1);
+  const show = (i) => {
+    cur = Math.min(Math.max(0, i), slides.length - 1);
+    slides.forEach((s, k) => { s.classList.toggle("on", k === cur); s.classList.toggle("before", k < cur); });
+    document.getElementById("bar").style.width = (slides.length > 1 ? (cur / (slides.length - 1)) * 100 : 100) + "%";
+    document.getElementById("num").textContent = (cur + 1) + " / " + slides.length;
+    if (!IN_APP) history.replaceState(null, "", "#" + (cur + 1));
+    if (IN_APP) parent.postMessage({ dxDeck: "at", i: cur }, "*");
+  };
+  const overview = (on) => { document.body.classList.toggle("overview", on); if (on) slides[cur].scrollIntoView({ block: "center" }); };
+  const isOver = () => document.body.classList.contains("overview");
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (isOver()) {
+      if (k === "Escape" || k === "o" || k === "O" || k === "Enter") { e.preventDefault(); overview(false); }
+      else if (k === "ArrowRight" || k === "ArrowDown") { e.preventDefault(); show(cur + 1); slides[cur].scrollIntoView({ block: "nearest" }); }
+      else if (k === "ArrowLeft" || k === "ArrowUp") { e.preventDefault(); show(cur - 1); slides[cur].scrollIntoView({ block: "nearest" }); }
+      return;
+    }
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "n", "N"].includes(k)) { e.preventDefault(); show(cur + (e.shiftKey && k === " " ? -1 : 1)); }
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p", "P"].includes(k)) { e.preventDefault(); show(cur - 1); }
+    else if (k === "Home") { e.preventDefault(); show(0); }
+    else if (k === "End") { e.preventDefault(); show(slides.length - 1); }
+    else if (k === "o" || k === "O") { e.preventDefault(); overview(true); }
+    else if (k === "f" || k === "F") { e.preventDefault(); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); }
+    else if (k === "Escape" && IN_APP) { e.preventDefault(); parent.postMessage({ dxDeck: "close" }, "*"); }
+  });
+  document.getElementById("deck").addEventListener("click", (e) => {
+    const s = e.target.closest(".slide");
+    if (isOver()) { if (s) { show(+s.dataset.i); overview(false); } return; }
+    if (e.target.closest("a, button, input, summary, pre, .mermaid")) return;
+    show(cur + (e.clientX < innerWidth / 4 ? -1 : 1));
+  });
+  let tx = null;
+  addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; }, { passive: true });
+  addEventListener("touchend", (e) => { if (tx == null || isOver()) return; const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 50) show(cur + (d < 0 ? 1 : -1)); tx = null; });
+  show(cur);
+})();<\/script></body></html>`;
+  }
   /** A stand-alone page for a Markdown file, always light (for sharing and printing). */
   async function markdownExport(text, path) {
     const light = { type: "light", bg: "#ffffff", fg: "#1f2328", muted: "#59636e", border: "#d1d9e0", accent: "#0969da", code: "#f6f8fa" };
@@ -835,6 +913,6 @@ export function createExtras(A) {
   return {
     commands, textMenu: ["lines-sort", "lines-sort-desc", "lines-unique", "lines-reverse", "lines-empty", "-", "case-camel", "case-snake", "case-pascal", "case-kebab", "case-constant", "case-upper", "case-lower", "-", "enc-b64", "dec-b64", "calc-sel", "-", "ins-uuid", "ins-date", "-", "md-toc", "md-table", "md-export-html", "md-print", "json-sort"],
     onEditorReady, onProjectLoaded, onModelCreated, onModelContent, onFilesChanged, onView, onSetting,
-    calcItems, helpItems, showDiff, scm, toolbox, markdownPage, markdownBody, isMarkdown, insertText, toggleZen, toggleBookmark,
+    calcItems, helpItems, showDiff, scm, toolbox, markdownPage, markdownBody, markdownDeck, isMarkdown, insertText, toggleZen, toggleBookmark,
   };
 }

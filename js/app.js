@@ -16,6 +16,14 @@ import { createTasks } from "./tasks.js";
 import { createEditKit } from "./editkit.js";
 import { createWorkKit } from "./workkit.js";
 import { createDevKit } from "./devkit.js";
+import { createSlides } from "./slides.js";
+import { createKanban } from "./kanban.js";
+import { createGraph } from "./graph.js";
+import { createSecrets } from "./secrets.js";
+import { createUses } from "./uses.js";
+import { createCompare } from "./compare.js";
+import { createOpenEditors } from "./openeditors.js";
+import { createMacros } from "./macros.js";
 import { createMdBlocks } from "./mdblocks.js";
 import { createLook, EFFECTS, UI_FONTS, CODE_FONTS } from "./look.js";
 import { createPlus } from "./plus.js";
@@ -96,7 +104,7 @@ const LS = {
 
 const DEFAULT_SETTINGS = {
   theme: DEFAULT_DARK, darkTheme: DEFAULT_DARK, lightTheme: DEFAULT_LIGHT, fontSize: 14, fontLigatures: true, tabSize: 4, wordWrap: false, minimap: true,
-  stickyScroll: true, renderWhitespace: "selection", lineLength: 88, formatOnSave: false,
+  stickyScroll: true, renderWhitespace: "selection", lineLength: 88, formatOnSave: false, usesLens: true, secretWarnings: true,
   autoLint: true, autoInstall: true, clearOnRun: false, bracketColors: true, inlineplots: true, onlineRunners: false,
   docstringStyle: "google", autoCheckpoint: false, numberHover: true, collabRelay: "", collabMailbox: "", collabTurn: "", runOnSave: false, localHistory: true, clipboardHistory: true, colorSwatches: true,
   bgEffect: "none", bgSolid: "#1e4fd8", bgIntensity: 60, bgSpeed: 40, glass: 70, glassBlur: false, bgImageBlur: 0, cursorEffect: "none", corners: "default",
@@ -145,6 +153,7 @@ let nbTextMode = null; // a notebook opened as plain JSON instead
 const cursesView = createCursesView({ reply: (t) => kernel?.reply(t), host: () => document.querySelector('.panel-view[data-panel="terminal"]') });
 let tasks = null; // task runner (tasks.js)
 let mdBlocks = null; // Run buttons on Markdown code blocks (mdblocks.js)
+let secrets = null, uses = null, openEditors = null, macros = null; // secrets.js, uses.js, openeditors.js, macros.js
 let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templates, notes (plus.js)
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
@@ -2144,6 +2153,7 @@ function renderTabs() {
     tabsEl.append(tab);
   }
   tabsEl.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  openEditors?.render();
 }
 
 /* =====================================================================
@@ -4440,6 +4450,8 @@ const SETTINGS_SCHEMA = [
   { key: "collabTurn", cat: "Editor", label: "TURN server (Live, optional)", desc: "When a network blocks direct connections, Live lobbies go through the lobby server, which is slower. A TURN server of your own is faster: write its address, user name and password, like turn:turn.example.com:3478 alice secret.", type: "text" },
   { key: "numberHover", cat: "Editor", label: "Describe numbers on hover", desc: "Hover a Unix timestamp to see the date, or a number to see it in hex, binary and octal.", type: "bool" },
   { key: "stickyScroll", cat: "Appearance", label: "Sticky scroll", desc: "Keep the current class or function header pinned at the top while you scroll.", type: "bool" },
+  { key: "usesLens", cat: "Editor", label: "Use counts", desc: "Show how many times each top-level function or class is used in the project, above its definition. Click the count to list the places.", type: "bool" },
+  { key: "secretWarnings", cat: "Editor", label: "Warn about secrets", desc: "Underline things that look like API keys, tokens or passwords in your code, and ask before pushing, publishing or sharing files that hold them.", type: "bool" },
   { key: "bracketColors", cat: "Appearance", label: "Bracket pair colors", desc: "Color matching brackets so nested ones are easy to tell apart.", type: "bool" },
   { key: "cursorStyle", cat: "Appearance", label: "Cursor style", desc: "How the text cursor is drawn.", type: "select", options: [["line", "Line"], ["block", "Block"], ["underline", "Underline"], ["line-thin", "Thin line"], ["block-outline", "Block outline"]] },
   { key: "smoothCaret", cat: "Appearance", label: "Smooth cursor and scrolling", desc: "Animate the cursor as it moves, and scroll smoothly.", type: "bool" },
@@ -4597,6 +4609,8 @@ function applySettingChange(key, value, { save = true } = {}) {
   fx?.onSetting(key);
   joy?.onSetting(key);
   if (key === "autoLint") lintAll();
+  if (key === "usesLens") uses?.refresh();
+  if (key === "secretWarnings") secrets?.refresh();
   extras?.onSetting(key, value);
   power?.onSetting(key, value);
   pro?.onSetting(key);
@@ -4800,6 +4814,7 @@ async function compress(str) { return b64url(new Uint8Array(await new Response(n
 async function decompress(s) { return new Response(new Blob([unb64url(s)]).stream().pipeThrough(new DecompressionStream("gzip"))).text(); }
 
 async function shareProject() {
+  if (secrets && !(await secrets.confirmShare("Share"))) return;
   const payload = JSON.stringify({ n: project.name, e: project.pinEntry ? project.entry : getRunTarget(), f: project.files, p: project.packages });
   const data = await compress(payload);
   const url = `${location.origin}${location.pathname}#p=${data}`;
@@ -5120,6 +5135,13 @@ COMMANDS.push(...createTableEdit(API).commands);
 tasks = createTasks(API, plus);
 COMMANDS.push(...tasks.commands);
 COMMANDS.push(...createEditKit(API).commands, ...createWorkKit(API).commands, ...createDevKit(API).commands);
+secrets = createSecrets(API);
+API.confirmShare = secrets.confirmShare; // asks before pushing, publishing or sharing files that hold keys or passwords
+uses = createUses(API);
+openEditors = createOpenEditors(API);
+macros = createMacros(API);
+COMMANDS.push(...createSlides(API, extras).commands, ...createKanban(API).commands, ...createGraph(API, extras.scm).commands,
+  ...secrets.commands, ...uses.commands, ...createCompare(API).commands, ...openEditors.commands, ...macros.commands);
 mdBlocks = createMdBlocks(API, { extForFence, nameOf: (ext) => RUN_LANG_NAME[runLangOf("x." + ext)] || ext });
 COMMANDS.push(...mdBlocks.commands);
 API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) renderHome(); };
@@ -5167,6 +5189,7 @@ COMMANDS.push(...github.commands);
 const offline = createOffline(API);
 COMMANDS.push(...offline.commands);
 
+macros.syncCommands(); // saved macros are commands too
 const normKb = (kb) => { const parts = kb.split("+"); const key = parts.pop(); return ["ctrl", "alt", "shift"].filter((m) => parts.includes(m)).concat(key).join("+"); };
 const keymap = new Map();
 const kbOverrides = LS.get("keybindings", {}); // your own shortcuts: command id -> shortcut, or null for none
@@ -5268,7 +5291,7 @@ function quickOpen(prefix = "") {
         const used = (label, run) => () => { LS.set("recentCommands", [label, ...LS.get("recentCommands", []).filter((l) => l !== label)].slice(0, 8)); run(); };
         const own = COMMANDS.filter((c) => !c.hidden).map((c) => ({ label: cmdTitle(c), kb: c.kb, run: c.run }));
         const seen = new Set(own.map((o) => o.label.replace(/^.*?: /, "").toLowerCase()));
-        const ed = editor ? editor.getSupportedActions().filter((a) => a.label && !seen.has(a.label.toLowerCase())).map((a) => ({ label: a.label, run: () => { editor.focus(); a.run(); } })) : [];
+        const ed = editor ? editor.getSupportedActions().filter((a) => a.label && !seen.has(a.label.toLowerCase())).map((a) => ({ label: a.label, run: () => { editor.focus(); macros?.noteAction(a.id, a.label); a.run(); } })) : [];
         const all = [...own, ...ed];
         if (!t) { // nothing typed: the commands you used last come first
           const byLabel = new Map(all.map((c) => [c.label, c]));
@@ -5304,11 +5327,11 @@ function quickOpen(prefix = "") {
 }
 
 const MENUS = {
-  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "wk-readme", "wk-editorconfig", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "wk-revert", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "wk-trim-all", "wk-lf-all", "wk-bulk-rename", "wk-dupes", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "ek-seq", "ek-select-re", "ek-symbol", "ek-log", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "palette"],
+  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "wk-readme", "wk-editorconfig", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "wk-revert", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "wk-trim-all", "wk-lf-all", "wk-bulk-rename", "wk-dupes", "-", "cmp-project", "cmp-copy", "-", "kb-new", "kb-open", "sl-new", "sl-present", "sl-export", "-", "rename-project", "duplicate-project", "delete-project"],
+  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "ek-seq", "ek-select-re", "ek-symbol", "ek-log", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "mc-record", "mc-play", "mc-play-n", "mc-lines", "mc-save", "mc-saved", "-", "palette"],
   Text: [...extras.textMenu, "-", "ek-keep", "ek-drop", "ek-prefix", "ek-suffix", "ek-sort-col", "ek-texttable", "ek-stats"],
   Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "dk-term-copy", "-", "run-on-save"],
-  View: ["project-map", "find-cycles", "diagram-classes", "diagram-calls", "code-health", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "wk-ln", "wk-ws", "wk-sticky", "wk-crumbs", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
+  View: ["project-map", "find-cycles", "diagram-classes", "diagram-calls", "code-health", "sec-scan", "cg-show", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "wk-ln", "wk-ws", "wk-sticky", "wk-crumbs", "uses-toggle", "oe-toggle", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
   Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "dk-http", "dk-ascii", "dk-cron", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
 };
 function buildMenus() {
@@ -5319,7 +5342,7 @@ function buildMenus() {
       hideMenu();
       btn.classList.add("open");
       const r = btn.getBoundingClientRect();
-      showMenu(r.left, r.bottom + 2, ids.map((id) => (id === "-" ? "-" : { label: cmdById(id).label, kb: cmdById(id).kb, run: cmdById(id).run })), btn);
+      showMenu(r.left, r.bottom + 2, ids.map((id) => (id === "-" ? "-" : { label: cmdById(id).label, kb: cmdById(id).kb, run: () => cmdById(id).run() })), btn);
     };
     btn.onclick = () => (btn.classList.contains("open") ? hideMenu() : open());
     btn.onmouseenter = () => { if ($(".menus > button.open") && !btn.classList.contains("open")) open(); };
@@ -5333,6 +5356,7 @@ function showShortcuts(initialQuery = "") {
   const sections = [
     ["Run and debug", fromCommands(["Run", "Debug"])],
     ["Files and projects", fromCommands(["File"])],
+    ["Macros", fromCommands(["Macro"])],
     ["Editing", [
       ...fromCommands(["Edit"]),
       ["Toggle line comment", "ctrl+/"], ["Toggle block comment", "shift+alt+a"], ["Move line up or down", "alt+up / alt+down"], ["Copy line up or down", "shift+alt+up / shift+alt+down"],
@@ -5548,6 +5572,8 @@ async function boot() {
   refactor.onEditorReady();
   runHistory.onEditorReady();
   lineHistory.onEditorReady();
+  secrets.onEditorReady();
+  uses.onEditorReady();
   plus.onReady();
   tweaks.apply(); // again, now that every status bar item exists
   for (const id of ["html", "css"]) monaco.languages.onLanguage(id, () => loadEmmet(monaco, cfg.libs.emmet)); // Emmet, like VS Code

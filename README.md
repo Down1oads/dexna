@@ -221,6 +221,17 @@ Built with [WebLLM](https://github.com/mlc-ai/web-llm) and [Qwen2.5-Coder](https
 - **Project statistics** (View menu): files, lines of code, comments and blank lines per language, and the largest files.
 - Cursor style, relative line numbers and smooth caret animation in Settings.
 
+### Slides, boards, macros and more
+
+- **Keyboard macros** (Edit menu): Macro: Start or Stop Recording (Ctrl+Shift+Alt+R) records what you type, editing and selection keys (arrows, Home and End, word jumps, Backspace, Tab, moving and copying lines, Ctrl+D, comment, cut, copy and paste) and the commands you run from shortcuts, menus and the palette. A REC badge shows in the status bar while it records. Play it again (Ctrl+Shift+Alt+P), several times, or once on each selected line; each playback undoes in one step. Save a macro by name and it becomes a command, so you can give it a shortcut.
+- **Markdown slides**: Markdown: Present as Slides shows the file full screen, one slide per part between `---` rules (or per `#`/`##` heading when there are none), starting at the slide under the cursor. Arrows, Space, Page Up/Down, Home and End move; O shows every slide as a grid; F toggles full screen; Esc closes. Code is coloured, and diagrams and maths render as in the preview. Export Slides as Web Page saves one HTML file that presents on its own; New Slide Deck starts one.
+- **Kanban boards** in Markdown: each `## ` heading is a column and each list item a card. Open as Kanban Board shows it as a board: drag cards between and within columns, tick them done, double-click to edit, add, delete and sort cards, add, rename, move and delete columns. Every change is written back to the Markdown file, so it diffs and commits like any other file. New Kanban Board makes one.
+- **Commit graph** (View menu, or Git: Show Commit Graph): every local commit with lanes for branches and merges, HEAD and branch labels, and a side panel with the message, date, parents and changed files. Click a file to see what that commit changed; arrow keys move between commits.
+- **Secret scanner**: things that look like API keys, tokens, private keys or passwords (AWS, GitHub, OpenAI, Anthropic, Stripe, Slack, Google, npm, SendGrid, JWTs, passwords in URLs, `password = "..."` and secrets in `.env` files) are underlined in the editor, and Scan Project for Secrets lists them all, masked. Pushing to or publishing on GitHub, sharing a gist and sharing a project link first warn you when your files hold one. Placeholders like `changeme` or `${TOKEN}` are skipped, and `secret-scan: ignore` on a line silences it. Turn it off with "Warn about secrets" in Settings.
+- **Use counts**: above each top-level function and class (JavaScript, TypeScript, Python, Lua, Go, Rust, Ruby, PHP, Kotlin, Swift, Elixir, Julia, R and shell) a label says how many times its name appears elsewhere in the project. Click it to list the places. "Use counts" in Settings turns it off.
+- **Open Editors**: a list of the open tabs at the top of the Explorer, with a dot on files with unsaved changes, close buttons, Save All and Close All. Click the heading to fold it; Toggle Open Editors in the Explorer hides it.
+- **Compare with Another Project** (File menu): lists the files that differ between this project and another one in your browser (changed, only here, only there), shows a diff for each, and takes the other project's version of a file in one click. Copy File from Another Project copies a single file across.
+
 ### 100 more commands (command palette)
 
 - **Editing at the cursor**: Insert Number Sequence at Cursors (`1`, `0, 5`, `001`, `a`), Toggle Quotes (`'` `"` `` ` ``), Swap the Two Selections, Rotate Selections, Duplicate Line and Increment Its Number (`item07` becomes `item08`), Select All Matches of a Regular Expression (a cursor on each), Insert Symbol (arrows, math, Greek, currency, box drawing, keyboard keys), Insert Color (color picker), Insert Path to a Project File (relative to the current file), Insert File Header Comment, Paste as a String Literal, Copy Without Indentation, Copy Path and Line Number, Move Selection to a New File, Scroll Cursor to the Middle.
@@ -378,6 +389,8 @@ After you have opened Dexna once, it works without a connection: its own files, 
 | `js/awk.js`, `js/tcl.js`, `js/bc.js`, `js/befunge.js` | The built-in AWK, Tcl, bc and Befunge-93 interpreters |
 | `js/tasks.js` | The task runner (`tasks.json`) |
 | `js/editkit.js`, `js/workkit.js`, `js/devkit.js` | Editing commands at the cursor, tab, file and project commands with the quick toggles, and the developer references and generators |
+| `js/macros.js`, `js/slides.js`, `js/kanban.js` | Keyboard macros, Markdown slide decks, and Kanban boards kept in Markdown |
+| `js/graph.js`, `js/secrets.js`, `js/uses.js`, `js/compare.js`, `js/openeditors.js` | The commit graph, the secret scanner, use counts above definitions, comparing projects, and the Open Editors list |
 | `js/branches.js` | Git branches, three-way merge and stash on top of local Source Control |
 | `js/extras.js` | The diff viewer, change markers, bookmarks, TODOs, text commands, code images, Zen mode, Vim keys, the calculator, statistics and the Markdown preview |
 | `js/plus.js` | The shell, CSV / JSON / SVG previews, the focus timer, coding activity, templates and notes |

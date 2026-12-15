@@ -347,6 +347,7 @@ export function createGitHub(API) {
     const p = API.project, g = p?.github;
     if (!g) return API.toast("This project is not linked to GitHub. Open a repository, or publish this project.", "warn");
     if (!(await needAuth())) return null;
+    if (API.confirmShare && !(await API.confirmShare("Push"))) return null;
     const st = await localState(p);
     if (!st.edited.length && !st.removed.length) { API.toast("Nothing to push: the project matches GitHub", "info"); return { pushed: 0 }; }
     if (message == null) {
@@ -461,6 +462,7 @@ export function createGitHub(API) {
     const p = API.project;
     if (!p) return;
     if (p.github) return API.toast(`This project is already on GitHub: ${p.github.owner}/${p.github.repo}`, "info");
+    if (API.confirmShare && !(await API.confirmShare("Publish"))) return;
     if (!(await needAuth())) return null;
     const paths = Object.keys({ ...API.currentFiles(), ...(API.assetFiles?.() || {}) });
     const readme = paths.find((f) => /^readme(\.md|\.txt|\.rst)?$/i.test(f));
@@ -706,6 +708,7 @@ export function createGitHub(API) {
     const path = API.currentPath?.();
     if (!path || API.currentFiles()[path] == null) return API.toast("Open a text file to share it as a gist", "info");
     if (!(await needAuth())) return null;
+    if (API.confirmShare && !(await API.confirmShare("Create the gist", { [path]: API.currentFiles()[path] }))) return null;
     const files = API.currentFiles();
     return new Promise((resolve) => {
       const open = (API.project.open || []).filter((f) => files[f] != null);
