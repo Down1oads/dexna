@@ -89,7 +89,7 @@ export function icon(name, cls = "") {
 
 // File-type badges: a page with a coloured tab carrying a short label.
 const TYPES = {
-  py: ["Py", "#3a7bd5"], pyi: ["Py", "#3a7bd5"], ipynb: ["Nb", "#e46e2e"], http: ["Ht", "#2f9e8f"], rest: ["Ht", "#2f9e8f"], md: ["M", "#6b7a99"], json: ["{}", "#c98a1b"], csv: ["Cs", "#2f9e5b"],
+  py: ["Py", "#3a7bd5"], pyi: ["Py", "#3a7bd5"], ipynb: ["Nb", "#e46e2e"], http: ["Ht", "#2f9e8f"], rest: ["Ht", "#2f9e8f"], md: ["M", "#6b7a99"], json: ["{}", "#c98a1b"], tour: ["To", "#2f8fd0"], csv: ["Cs", "#2f9e5b"],
   txt: ["Tx", "#7d8597"], toml: ["To", "#8a6d5a"], cfg: ["Cf", "#8a6d5a"], ini: ["In", "#8a6d5a"], html: ["<>", "#d1532c"],
   js: ["Js", "#c9a515"], ts: ["Ts", "#2f74c0"], css: ["#", "#3d6fd9"], yml: ["Y", "#b8424a"], yaml: ["Y", "#b8424a"],
   sql: ["Sq", "#4a7f9e"],
@@ -103,7 +103,7 @@ const TYPES = {
   // languages that run on the device
   bat: ["Bt", "#4b5a68"], cmd: ["Bt", "#4b5a68"], bf: ["Bf", "#2f2f2f"], ps1: ["PS", "#1f5fa8"], psm1: ["PS", "#1f5fa8"], scm: ["Sm", "#1e4aa0"], ss: ["Sm", "#1e4aa0"],
   fth: ["Fh", "#7a3e1d"], "4th": ["Fh", "#7a3e1d"], forth: ["Fh", "#7a3e1d"], prolog: ["Pr", "#e61b23"], logo: ["Lg", "#2f8f46"], lg: ["Lg", "#2f8f46"],
-  awk: ["Aw", "#b0247f"], tcl: ["Tc", "#1d5a8a"], bc: ["bc", "#5b6f2e"], bf93: ["Be", "#7a3cd6"], b93: ["Be", "#7a3cd6"], befunge: ["Be", "#7a3cd6"], jq: ["jq", "#4b6a88"], ink: ["In", "#9a5a2b"], s65: ["65", "#3e7d3a"], a65: ["65", "#3e7d3a"], 6502: ["65", "#3e7d3a"],
+  awk: ["Aw", "#b0247f"], tcl: ["Tc", "#1d5a8a"], bc: ["bc", "#5b6f2e"], bf93: ["Be", "#7a3cd6"], b93: ["Be", "#7a3cd6"], befunge: ["Be", "#7a3cd6"], jq: ["jq", "#4b6a88"], ink: ["In", "#9a5a2b"], wat: ["Wa", "#654ff0"], wast: ["Wa", "#654ff0"], s65: ["65", "#3e7d3a"], a65: ["65", "#3e7d3a"], 6502: ["65", "#3e7d3a"],
   htm: ["<>", "#d1532c"], cxx: ["C+", "#00599c"], cjs: ["Js", "#c9a515"], cts: ["Ts", "#2f74c0"], mts: ["Ts", "#2f74c0"],
   // online
   carbon: ["Ca", "#3d3d3d"], hylo: ["Hy", "#0f6b8a"], hk: ["Hk", "#b5441a"], cu: ["Cu", "#5f9400"], cuh: ["Cu", "#5f9400"], cmake: ["Cm", "#064f8c"], ll: ["LL", "#2a6fa8"],

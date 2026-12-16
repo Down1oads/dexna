@@ -51,6 +51,19 @@ export const MODES = {
       S("input", "input files", "# input: ${0:data.txt}"),
     ],
   },
+  wat: {
+    name: "WebAssembly Text",
+    keywords: "module func param result local global memory data import export type table elem start mut if then else block loop br br_if br_table return call call_indirect drop select unreachable nop",
+    builtins: "i32 i64 f32 f64 local.get local.set local.tee global.get global.set i32.const i64.const f32.const f64.const i32.add i32.sub i32.mul i32.div_s i32.div_u i32.rem_s i32.rem_u i32.and i32.or i32.xor i32.shl i32.shr_s i32.shr_u i32.eq i32.eqz i32.ne i32.lt_s i32.lt_u i32.gt_s i32.gt_u i32.le_s i32.ge_s i32.load i32.store i32.load8_u i32.store8 i64.add i64.sub i64.mul i64.div_s i64.rem_s i64.eq i64.eqz i64.lt_s i64.gt_s i64.le_s i64.extend_i32_s i64.load i64.store f64.add f64.sub f64.mul f64.div f64.sqrt f64.floor f64.ceil f64.abs f64.neg f64.min f64.max f64.lt f64.gt f64.eq f64.convert_i32_s f64.load f64.store i32.trunc_f64_s memory.size memory.grow memory.copy memory.fill",
+    snippets: [
+      S("module", "module with main", "(module\n  (import \"env\" \"print_i32\" (func \\$print_i32 (param i32)))\n  (func (export \"main\")\n    ${0}\n  )\n)"),
+      S("func", "function", "(func \\$${1:name} (param \\$${2:x} i32) (result i32)\n  ${0:(local.get \\$${2:x})}\n)"),
+      S("loop", "counting loop", "(local.set \\$${1:i} (i32.const 0))\n(block \\$done\n  (loop \\$next\n    (br_if \\$done (i32.ge_s (local.get \\$${1:i}) (i32.const ${2:10})))\n    ${0}\n    (local.set \\$${1:i} (i32.add (local.get \\$${1:i}) (i32.const 1)))\n    (br \\$next)))"),
+      S("if", "if / else", "(if (${1:i32.eqz (local.get \\$x)})\n  (then ${2})\n  (else ${0}))"),
+      S("print", "print a string from memory", "(call \\$print (i32.const ${1:0}) (i32.const ${2:5}))"),
+      S("data", "a string in memory", "(data (i32.const ${1:0}) \"${0:Hello}\")"),
+    ],
+  },
   ink: {
     name: "Ink",
     keywords: "VAR CONST INCLUDE EXTERNAL LIST function return temp not and or true false DONE END",
@@ -737,6 +750,28 @@ export function registerLanguageModes(monaco) {
     ] },
   });
   L.setLanguageConfiguration("forth", { comments: { lineComment: "\\" }, brackets: [["(", ")"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: '"', close: '"' }] });
+  // WebAssembly text: s-expressions, instructions, $names, comments ;; and (; ;)
+  if (!L.getLanguages().some((l) => l.id === "wat")) L.register({ id: "wat", extensions: [".wat", ".wast"], aliases: ["WebAssembly Text"] });
+  L.setMonarchTokensProvider("wat", {
+    keywords: ["module", "func", "param", "result", "local", "global", "memory", "data", "import", "export", "type", "table", "elem", "start", "mut", "offset", "item", "declare", "if", "then", "else", "end", "block", "loop", "try", "catch", "catch_all", "tag", "rec", "sub", "field", "struct", "array"],
+    control: ["br", "br_if", "br_table", "return", "call", "call_indirect", "return_call", "drop", "select", "unreachable", "nop", "throw", "rethrow"],
+    tokenizer: {
+      root: [
+        [/;;.*$/, "comment"], [/\(;/, "comment", "@comment"],
+        [/"/, "string", "@string"],
+        [/\$[\w.!#$%&'*+\-/:<=>?@\\^`|~]+/, "variable"],
+        [/(i32|i64|f32|f64|v128|funcref|externref|anyref)(?=[\s()])/, "type"],
+        [/(i32|i64|f32|f64|v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2|memory|local|global|table|ref)\.[\w.]+/, "predefined"],
+        [/[a-z_][\w.]*/, { cases: { "@keywords": "keyword", "@control": "keyword.control", "@default": "identifier" } }],
+        [/[+-]?(0x[0-9a-fA-F_]+(\.[0-9a-fA-F_]*)?([pP][+-]?\d+)?|\d[\d_]*(\.[\d_]*)?([eE][+-]?\d+)?|inf|nan(:0x[0-9a-fA-F]+)?)/, "number"],
+        [/(offset|align)=\d+/, "attribute.name"],
+        [/[()]/, "@brackets"],
+      ],
+      comment: [[/;\)/, "comment", "@pop"], [/\(;/, "comment", "@push"], [/./, "comment"]],
+      string: [[/[^"\\]+/, "string"], [/\\./, "string.escape"], [/"/, "string", "@pop"]],
+    },
+  });
+  L.setLanguageConfiguration("wat", { comments: { lineComment: ";;", blockComment: ["(;", ";)"] }, brackets: [["(", ")"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: '"', close: '"' }], wordPattern: /\$?[\w.]+/ });
   // Ink: knots, choices, gathers, diverts, logic in braces, tags and comments
   if (!L.getLanguages().some((l) => l.id === "ink")) L.register({ id: "ink", extensions: [".ink"], aliases: ["Ink"] });
   L.setMonarchTokensProvider("ink", {

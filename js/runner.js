@@ -10,6 +10,7 @@ import { runTcl } from "./tcl.js";
 import { runBc } from "./bc.js";
 import { runBefunge } from "./befunge.js";
 import { runJq } from "./jq.js";
+import { runWat } from "./wat.js";
 import { runBasic } from "./basic.js";
 const post = (type, data = {}) => self.postMessage({ type, ...data });
 const out = (text) => post("stdout", { text });
@@ -394,6 +395,7 @@ async function runInterp(m) {
     else if (m.lang === "awk") { const code = await runAwk({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "tcl") { const code = await runTcl({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "bc") { const code = await runBc({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
+    else if (m.lang === "wat") { const code = await runWat({ files: m.files, entry: m.entry, io: { ...io, inputSync: (p) => readInputSync(p) }, wabt: m.libs.wabt }); if (code) ok = false; }
     else if (m.lang === "jq") { const code = await runJq({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "befunge") { const code = await runBefunge({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
     else if (m.lang === "forth") { const code = await runForth({ files: m.files, entry: m.entry, io }); if (code) ok = false; }
@@ -406,7 +408,7 @@ async function runInterp(m) {
 
 async function run(m) {
   SAB = m.sab || null;
-  if (m.lang === "batch" || m.lang === "brainfuck" || m.lang === "powershell" || m.lang === "scheme" || m.lang === "forth" || m.lang === "prolog" || m.lang === "gwbasic" || m.lang === "awk" || m.lang === "tcl" || m.lang === "bc" || m.lang === "befunge" || m.lang === "jq") return runInterp(m);
+  if (m.lang === "batch" || m.lang === "brainfuck" || m.lang === "powershell" || m.lang === "scheme" || m.lang === "forth" || m.lang === "prolog" || m.lang === "gwbasic" || m.lang === "awk" || m.lang === "tcl" || m.lang === "bc" || m.lang === "befunge" || m.lang === "jq" || m.lang === "wat") return runInterp(m);
   if (m.lang === "javascript" || m.lang === "typescript" || m.lang === "coffee") return runJs(m);
   if (m.lang === "lua") return runLua(m);
   if (m.lang === "sql") return runSql(m);
