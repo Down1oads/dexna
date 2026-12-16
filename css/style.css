@@ -2225,6 +2225,24 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   .tm-stage { order: 1; min-height: 300px; }
   .tm-side { order: 2; border-right: 0; }
 }
+/* Circuit simulator */
+.circ-body { grid-template-columns: 220px 1fr; }
+.circ-palette { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.circ-palette .btn { justify-content: center; font-size: 12px; padding: 0 4px; }
+.circ-props { display: flex; flex-direction: column; gap: 6px; }
+.circ-props input, .circ-props select { width: 100%; }
+.circ-pname { font-weight: 600; font-size: 12.5px; }
+.circ-help { margin: 4px 0 0; line-height: 1.45; }
+.circ-stage { min-width: 0; min-height: 0; overflow: auto; background: var(--bg-1, var(--bg)); }
+.circ-canvas { display: block; touch-action: none; outline: none; }
+.circ-table-box { width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px); }
+.circ-table-wrap { overflow: auto; max-height: 50vh; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.circ-table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12.5px; text-align: center; }
+.circ-table th { position: sticky; top: 0; background: var(--bg-2); font-family: var(--font, system-ui); font-weight: 600; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.circ-table td { padding: 3px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.circ-table .sep { border-left: 2px solid var(--border); }
+.circ-table td.on { color: #36c26b; font-weight: 600; }
+@media (max-width: 760px) { .circ-body { grid-template-columns: 1fr; } .circ-stage { order: 1; min-height: 300px; } .circ-body .spr-side { order: 2; border-right: 0; } }
 /* Chiptune Maker */
 .mus-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .mus-play { min-width: 64px; }

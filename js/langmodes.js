@@ -51,6 +51,19 @@ export const MODES = {
       S("input", "input files", "# input: ${0:data.txt}"),
     ],
   },
+  fsm: {
+    name: "Automaton",
+    mode: { line: "//", hashLine: true, directives: /\s*(start|initial|accept|accepting|final|blank|type|test|alphabet)\b:?/, ident: /[A-Za-z_][\w']*/ },
+    keywords: "start accept accepting final blank type test alphabet initial dfa nfa turing",
+    builtins: "eps epsilon ε L R S _ accept reject",
+    snippets: [
+      S("dfa", "a DFA", "start: ${1:q0}\naccept: ${2:q1}\n\n${1:q0} ${3:0} -> ${2:q1}\n${0}"),
+      S("turing", "a Turing machine", "start: ${1:q0}\naccept: ${2:done}\n\n${1:q0} ${3:1} -> ${1:q0} ${3:1} R\n${1:q0} _ -> ${2:done} _ S\n${0}"),
+      S("rule", "a rule", "${1:q0} ${2:0} -> ${3:q1}"),
+      S("tmrule", "a Turing machine rule", "${1:q0} ${2:0} -> ${3:q1} ${4:1} ${5:R}"),
+      S("test", "a test", "test: ${1:0110} ${2:accept}"),
+    ],
+  },
   riscv: {
     name: "RISC-V Assembly",
     mode: { line: "#", labels: true, directives: /\s*\.\w+/, ident: /[A-Za-z_][\w.]*/, chars: true },
@@ -731,6 +744,7 @@ function monarch(def) {
   const cases = { "@keywords": "keyword", "@types": "type", "@builtins": "predefined", "@default": "identifier" };
   const root = [];
   if (m.fixedComment) root.push([/^.{6}\*.*$/, "comment"]);
+  if (m.hashLine) root.push([/^\s*#.*$/, "comment"]); // # comments only at the start of a line
   if (m.directives) root.push([new RegExp("^" + m.directives.source), "keyword"]);
   if (m.labels) root.push([/^\s*[A-Za-z_.$][\w.$]*:/, "type.identifier"]);
   if (m.at) root.push([/@\w+/, "annotation"]);
