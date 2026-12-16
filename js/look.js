@@ -9,6 +9,7 @@ import { makeMinimal, MINIMAL } from "./minimal.js";
 import { makeCalm, CALM } from "./calm.js";
 import { makeCalmPixel, CALMPIXEL } from "./calmpixel.js";
 import { makeFade, FADE } from "./fade.js";
+import { makeScenes3, SCENES3 } from "./scenes3.js";
 
 /* =====================================================================
  * Choices
@@ -21,7 +22,7 @@ export const EFFECTS = [
   ["warp", "Hyperspace"], ["galaxy", "Spiral galaxy"], ["meteors", "Meteor shower"], ["topo", "Topographic map"], ["circuit", "Circuit board"], ["hexgrid", "Hex grid pulses"],
   ["shards", "Glass shards"], ["beams", "Light beams"], ["clouds", "Drifting clouds"], ["rainglass", "Rain on glass"], ["lightning", "Thunderstorm"], ["dna", "DNA helix"],
   ["orbits", "Orbits"], ["mesh", "Gradient mesh"], ["bokeh", "Bokeh lights"], ["equalizer", "Equalizer"],
-  ...SCENES, ...SCENES2, ...COZY, ...FLOW, ...FLOW2, ...MINIMAL, ...CALM, ...CALMPIXEL, ...FADE,
+  ...SCENES, ...SCENES2, ...COZY, ...FLOW, ...FLOW2, ...MINIMAL, ...CALM, ...CALMPIXEL, ...FADE, ...SCENES3,
   ["image", "Your image"], ["video", "Your video"],
 ];
 // alphabetical by name, with None first and your own image and video last
@@ -172,6 +173,18 @@ export const LOOKS = [
   { id: "breathe", name: "Breathe", desc: "A circle to breathe with: in, hold, out, hold", theme: null, set: { bgEffect: "breathe", bgIntensity: 100, bgSpeed: 30, glass: 72, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
   { id: "blueprint", name: "Blueprint", desc: "A faint technical drawing. Nothing moves", theme: null, set: { bgEffect: "blueprint", bgIntensity: 100, bgSpeed: 30, glass: 72, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
   { id: "terrazzo", name: "Terrazzo", desc: "Speckled stone in your theme's colours. Nothing moves", theme: null, set: { bgEffect: "terrazzo", bgIntensity: 100, bgSpeed: 30, glass: 72, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "lavender", name: "Lavender fields", desc: "Rows of lavender running to the hills, with butterflies", theme: "rose-pine-dawn", set: { bgEffect: "lavender", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "rainforest", name: "Rainforest", desc: "Layers of jungle, shafts of light and a light drizzle", theme: "everforest-dark", set: { bgEffect: "rainforest", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "moonsea", name: "Moonlit sea", desc: "Moonlight glinting on the sea, a sailboat drifting by", theme: "tokyo-night", set: { bgEffect: "moonsea", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "milkyway", name: "Milky Way", desc: "The Milky Way over a ridge, with a lit tent", theme: "moonlight", set: { bgEffect: "milkyway", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "canyon", name: "Red rock canyon", desc: "Mesas at dusk and a hawk circling", theme: "gruvbox-dark", set: { bgEffect: "canyon", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "terraces", name: "Rice terraces", desc: "Terraced fields stepping down a hill, some flooded with sky", theme: "github-light", set: { bgEffect: "terraces", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "murmuration", name: "Murmuration", desc: "Thousands of starlings swirling at sunset. They scatter from your mouse", theme: "rose-pine", set: { bgEffect: "murmuration", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "lowpoly", name: "Low-poly", desc: "Faceted mountains in shifting light", theme: "nord", set: { bgEffect: "lowpoly", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "life", name: "Game of Life", desc: "Conway's cellular automaton, quietly evolving", theme: "poimandres", set: { bgEffect: "life", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "stainedglass", name: "Stained glass", desc: "Glowing panes with sunlight moving across them", theme: "catppuccin-mocha", set: { bgEffect: "stainedglass", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "truchet", name: "Truchet", desc: "Arcs that join into paths, tiles turning now and then", theme: "night-owl", set: { bgEffect: "truchet", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "kaleido", name: "Kaleidoscope", desc: "Slowly turning mirrored shapes", theme: "dracula", set: { bgEffect: "kaleido", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
   { id: "dawn", name: "Soft light", desc: "A slowly shifting light gradient", theme: "rose-pine-dawn", set: { bgEffect: "gradient", bgIntensity: 90, bgSpeed: 30, glass: 62, glassBlur: true, corners: "round", cursorEffect: "none", accentColor: "" } },
 ];
 // alphabetical by name, with Classic (no effects) first
@@ -227,6 +240,7 @@ function makeEffects() {
     ...makeCalm(),
     ...makeCalmPixel(),
     ...makeFade(),
+    ...makeScenes3(),
     aurora: {
       lowRes: 0.2,
       init(s) { s.blobs = s.colors.slice(0, 5).map((c, i) => ({ c, ph: rand(0, 6.3), wx: rand(0.05, 0.12), wy: rand(0.04, 0.1), r: rand(0.38, 0.62), x0: (i + 0.5) / 5, y0: rand(0.2, 0.8) })); },
@@ -1314,6 +1328,18 @@ export function createLook(A) {
       blueprint: `radial-gradient(circle at 60% 50%, transparent 0 18px, ${c.accent}44 19px 20px, transparent 21px), linear-gradient(${c.accent}12 1px, transparent 1px) 0 0 / 10px 10px, linear-gradient(90deg, ${c.accent}12 1px, transparent 1px) 0 0 / 10px 10px`,
       terrazzo: `radial-gradient(3px 2px at 20% 30%, ${c.accent}66, transparent), radial-gradient(5px 4px at 60% 50%, ${c.keyword}55, transparent), radial-gradient(2px 2px at 80% 20%, ${c.func}66, transparent), radial-gradient(4px 3px at 40% 75%, ${c.fg}44, transparent), radial-gradient(2px 2px at 75% 80%, ${c.accent}66, transparent)`,
       solid: `linear-gradient(${l.set.bgSolid || c.accent}, ${l.set.bgSolid || c.accent})`,
+      lavender: `repeating-linear-gradient(90deg, #8c6fd0 0 6px, #4f6a34 6px 10px) 0 100% / 100% 45% no-repeat, radial-gradient(circle at 70% 28%, #fff4cc 0 5px, transparent 6px), linear-gradient(#78aee6, #ffe0c4)`,
+      rainforest: `radial-gradient(circle at 20% 40%, #0e3420 0 12px, transparent 13px), radial-gradient(circle at 70% 30%, #1d4640 0 16px, transparent 17px), linear-gradient(115deg, transparent 40%, #fffbe022 45%, transparent 55%), linear-gradient(#a6d2b8, #174038)`,
+      moonsea: `radial-gradient(circle at 62% 26%, #f2efe4 0 6px, #f2efe433 9px, transparent 16px), linear-gradient(90deg, transparent 56%, #f2efe455 58% 66%, transparent 68%) 0 100% / 100% 44% no-repeat, linear-gradient(#030716, #2c4470 56%, #050d1e 56%)`,
+      milkyway: `linear-gradient(150deg, transparent 35%, #b8a4e844 45%, #f0c49a55 50%, #b8a4e844 55%, transparent 65%), radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 80% 20%, #fff, transparent), linear-gradient(transparent 78%, #010104 78%), linear-gradient(#01020a, #3a2a4a)`,
+      canyon: `linear-gradient(transparent 55%, #9a3e1e 55%) 0 0 / 40% 100% no-repeat, linear-gradient(transparent 45%, #d8a89a 45%) 100% 0 / 70% 100% no-repeat, linear-gradient(#3f7fd0, #f8dcc0)`,
+      terraces: `repeating-radial-gradient(ellipse at 45% 0%, #6aa83a 0 6px, #4a5a2a 6px 7px, #a8cce4 7px 12px, #4a5a2a 12px 13px) 0 100% / 100% 62% no-repeat, linear-gradient(#86b8e6, #eef0e0)`,
+      murmuration: `radial-gradient(18px 9px at 55% 40%, #1a1a24aa, transparent), radial-gradient(10px 6px at 40% 35%, #1a1a2488, transparent), linear-gradient(transparent 82%, #3a4a34 82%), linear-gradient(#8ab4e0, #e8c8c0 50%, #ffd8a8)`,
+      lowpoly: `conic-gradient(from 200deg at 30% 55%, #a6bad8, #7290bc, #a6bad8, #4c6c8c) 0 100% / 100% 50% no-repeat, linear-gradient(#5a9ae0, #fbe6d0)`,
+      life: `radial-gradient(${c.accent} 0 2px, transparent 2.5px) 0 0 / 8px 8px, linear-gradient(${c.bg}cc, ${c.bg}cc)`,
+      stainedglass: `conic-gradient(from 30deg at 40% 45%, #b8323a, #2d5fb8, #d8a62a, #2a8a5a, #7a3aa8, #b8323a)`,
+      truchet: `radial-gradient(circle at 0 0, transparent 7px, ${c.accent}88 7px 8.5px, transparent 9px) 0 0 / 16px 16px, radial-gradient(circle at 100% 100%, transparent 7px, ${c.keyword}88 7px 8.5px, transparent 9px) 0 0 / 16px 16px`,
+      kaleido: `repeating-conic-gradient(from 0deg at 50% 50%, ${c.accent}66 0 15deg, ${c.keyword}55 15deg 30deg)`,
       planet: `radial-gradient(ellipse 40px 9px at 75% 70%, transparent 70%, #e8d2b099 72%, transparent 80%), radial-gradient(circle at 75% 70%, #d9a066 0 22px, transparent 23px), linear-gradient(#03040a, #0b0f24)`,
     }[l.set.bgEffect] || "none";
     const on = A.LS.get("look", "") === l.id;
