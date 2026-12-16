@@ -51,6 +51,36 @@ export const MODES = {
       S("input", "input files", "# input: ${0:data.txt}"),
     ],
   },
+  mips: {
+    name: "MIPS Assembly",
+    keywords: "add addu addi addiu sub subu subi and andi or ori xor xori nor slt sltu slti sltiu sll srl sra sllv srlv srav mult multu div divu mfhi mflo mthi mtlo mul rem lui lw lh lhu lb lbu sw sh sb beq bne blez bgtz bltz bgez j jal jr jalr syscall nop break li la move not neg abs b beqz bnez blt bgt ble bge bltu bgtu seq sne sge sgt sle rol ror l.s s.s l.d s.d add.s sub.s mul.s div.s add.d sub.d mul.d div.d mov.s mov.d cvt.s.w cvt.w.s cvt.d.w c.eq.s c.lt.s c.le.s bc1t bc1f mtc1 mfc1 li.s li.d .data .text .globl .word .half .byte .float .double .ascii .asciiz .space .align .eqv .macro .end_macro .include",
+    builtins: "$zero $at $v0 $v1 $a0 $a1 $a2 $a3 $t0 $t1 $t2 $t3 $t4 $t5 $t6 $t7 $t8 $t9 $s0 $s1 $s2 $s3 $s4 $s5 $s6 $s7 $k0 $k1 $gp $sp $fp $ra $f0 $f2 $f4 $f12",
+    snippets: [
+      S("program", "a whole program", "        .data\nmsg:    .asciiz \"${1:Hello}\\n\"\n\n        .text\n        .globl main\nmain:   li   \\$v0, 4\n        la   \\$a0, msg\n        syscall\n        ${0}\n        li   \\$v0, 10\n        syscall"),
+      S("printint", "print an integer", "li   \\$v0, 1\nmove \\$a0, ${1:\\$t0}\nsyscall"),
+      S("printstr", "print a string", "li   \\$v0, 4\nla   \\$a0, ${1:msg}\nsyscall"),
+      S("readint", "read an integer into $v0", "li   \\$v0, 5\nsyscall\nmove ${1:\\$t0}, \\$v0"),
+      S("exit", "end the program", "li   \\$v0, 10\nsyscall"),
+      S("loop", "counting loop", "li   ${1:\\$t0}, 0\n${2:loop}:\n        bge  ${1:\\$t0}, ${3:10}, ${4:end}\n        ${0}\n        addi ${1:\\$t0}, ${1:\\$t0}, 1\n        j    ${2:loop}\n${4:end}:"),
+      S("func", "function with a stack frame", "${1:func}:\n        addi \\$sp, \\$sp, -8\n        sw   \\$ra, 4(\\$sp)\n        sw   \\$s0, 0(\\$sp)\n        ${0}\n        lw   \\$s0, 0(\\$sp)\n        lw   \\$ra, 4(\\$sp)\n        addi \\$sp, \\$sp, 8\n        jr   \\$ra"),
+      S("macro", "a macro", ".macro ${1:print_int} (%${2:x})\n        li   \\$v0, 1\n        move \\$a0, %${2:x}\n        syscall\n.end_macro"),
+    ],
+  },
+  glsl: {
+    name: "GLSL",
+    keywords: "if else for while do break continue return discard struct const uniform in out inout precision highp mediump lowp void bool int float vec2 vec3 vec4 ivec2 ivec3 ivec4 mat2 mat3 mat4 sampler2D",
+    builtins: "sin cos tan asin acos atan pow exp log sqrt abs sign floor ceil fract mod min max clamp mix step smoothstep length distance dot cross normalize reflect refract texture texture2D dFdx dFdy fwidth gl_FragCoord gl_FragColor iTime iTimeDelta iFrame iResolution iMouse iDate iChannel0 iChannel1 iChannel2 iChannel3 u_time u_resolution u_mouse",
+    snippets: [
+      S("mainImage", "Shadertoy entry point", "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n    vec2 uv = fragCoord / iResolution.xy;\n    ${0:vec3 col = vec3(uv, 0.5 + 0.5 * sin(iTime));}\n    fragColor = vec4(col, 1.0);\n}"),
+      S("uv", "centered coordinates", "vec2 uv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;"),
+      S("sdcircle", "circle distance", "float sdCircle(vec2 p, float r) {\n    return length(p) - r;\n}"),
+      S("sdbox", "box distance", "float sdBox(vec2 p, vec2 b) {\n    vec2 d = abs(p) - b;\n    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);\n}"),
+      S("rot", "2D rotation matrix", "mat2 rot(float a) {\n    float c = cos(a), s = sin(a);\n    return mat2(c, -s, s, c);\n}"),
+      S("hash", "pseudo-random number", "float hash(vec2 p) {\n    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);\n}"),
+      S("palette", "cosine color palette", "vec3 palette(float t) {\n    return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));\n}"),
+      S("for", "for loop", "for (int ${1:i} = 0; ${1:i} < ${2:4}; ${1:i}++) {\n    ${0}\n}"),
+    ],
+  },
   wat: {
     name: "WebAssembly Text",
     keywords: "module func param result local global memory data import export type table elem start mut if then else block loop br br_if br_table return call call_indirect drop select unreachable nop",
@@ -750,6 +780,27 @@ export function registerLanguageModes(monaco) {
     ] },
   });
   L.setLanguageConfiguration("forth", { comments: { lineComment: "\\" }, brackets: [["(", ")"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: '"', close: '"' }] });
+  // GLSL: C-like with vector and matrix types, qualifiers, built-in functions and variables
+  if (!L.getLanguages().some((l) => l.id === "glsl")) L.register({ id: "glsl", extensions: [".glsl", ".frag", ".vert"], aliases: ["GLSL"] });
+  L.setMonarchTokensProvider("glsl", {
+    keywords: ["if", "else", "for", "while", "do", "break", "continue", "return", "discard", "switch", "case", "default", "struct", "const", "uniform", "in", "out", "inout", "attribute", "varying", "layout", "precision", "highp", "mediump", "lowp", "flat", "smooth", "invariant", "centroid", "true", "false"],
+    types: ["void", "bool", "int", "uint", "float", "double", "vec2", "vec3", "vec4", "bvec2", "bvec3", "bvec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4", "mat2", "mat3", "mat4", "mat2x2", "mat2x3", "mat2x4", "mat3x2", "mat3x3", "mat3x4", "mat4x2", "mat4x3", "mat4x4", "sampler2D", "sampler3D", "samplerCube", "sampler2DShadow", "isampler2D", "usampler2D", "sampler2DArray"],
+    builtins: ["radians", "degrees", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "pow", "exp", "log", "exp2", "log2", "sqrt", "inversesqrt", "abs", "sign", "floor", "ceil", "trunc", "round", "fract", "mod", "modf", "min", "max", "clamp", "mix", "step", "smoothstep", "isnan", "isinf", "length", "distance", "dot", "cross", "normalize", "faceforward", "reflect", "refract", "matrixCompMult", "transpose", "inverse", "determinant", "outerProduct", "lessThan", "greaterThan", "equal", "notEqual", "any", "all", "not", "texture", "texture2D", "textureCube", "textureLod", "texelFetch", "textureSize", "dFdx", "dFdy", "fwidth", "floatBitsToInt", "intBitsToFloat", "mainImage", "main"],
+    vars: ["gl_FragCoord", "gl_FragColor", "gl_Position", "gl_PointSize", "gl_FrontFacing", "gl_PointCoord", "gl_FragDepth", "gl_VertexID", "gl_InstanceID", "iTime", "iTimeDelta", "iFrame", "iResolution", "iMouse", "iDate", "iChannel0", "iChannel1", "iChannel2", "iChannel3", "iChannelResolution", "u_time", "u_resolution", "u_mouse"],
+    tokenizer: {
+      root: [
+        [/^\s*#\s*\w+.*$/, "keyword.directive"],
+        [/\/\/.*$/, "comment"], [/\/\*/, "comment", "@comment"],
+        [/[a-zA-Z_]\w*/, { cases: { "@keywords": "keyword", "@types": "type", "@builtins": "predefined", "@vars": "variable.predefined", "@default": "identifier" } }],
+        [/\d*\.\d+([eE][+-]?\d+)?[fF]?|\d+\.\d*([eE][+-]?\d+)?[fF]?|\d+[eE][+-]?\d+[fF]?/, "number.float"],
+        [/0[xX][0-9a-fA-F]+[uU]?|\d+[uU]?/, "number"],
+        [/[{}()[\]]/, "@brackets"],
+        [/[=><!~?:&|+\-*/^%]+/, "operator"],
+      ],
+      comment: [[/\*\//, "comment", "@pop"], [/./, "comment"]],
+    },
+  });
+  L.setLanguageConfiguration("glsl", { comments: { lineComment: "//", blockComment: ["/*", "*/"] }, brackets: [["{", "}"], ["[", "]"], ["(", ")"]], autoClosingPairs: [{ open: "{", close: "}" }, { open: "[", close: "]" }, { open: "(", close: ")" }], surroundingPairs: [{ open: "(", close: ")" }, { open: "[", close: "]" }, { open: "{", close: "}" }] });
   // WebAssembly text: s-expressions, instructions, $names, comments ;; and (; ;)
   if (!L.getLanguages().some((l) => l.id === "wat")) L.register({ id: "wat", extensions: [".wat", ".wast"], aliases: ["WebAssembly Text"] });
   L.setMonarchTokensProvider("wat", {

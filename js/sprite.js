@@ -4,6 +4,8 @@
 // Tools: pencil, eraser, fill, line, rectangle, ellipse, color picker and move, with mirror
 // drawing, frames with onion skin, an animation preview, undo and redo.
 
+import { askIn } from "./modalask.js";
+
 /* ---------------- pure helpers (tested on their own) ---------------- */
 
 /** Flood fill from (x, y) on RGBA pixels (4-way). Returns the number of pixels changed. */
@@ -130,29 +132,7 @@ export function createSprite(A) {
   let S = null;
 
   /* ---------- a small dialog inside the editor (the app's own dialogs would replace this window) ---------- */
-  function ask({ title, message, value, buttons }) {
-    return new Promise((resolve) => {
-      const input = value != null ? h("input", { value, spellcheck: "false" }) : null;
-      let done = false;
-      const finish = (v) => { if (done) return; done = true; box.remove(); S?.root.focus(); resolve(v); };
-      const primary = buttons.find((b) => b.primary) || buttons[buttons.length - 1];
-      const pick = (b) => finish(input && b === primary ? input.value.trim() : b.value ?? null);
-      const box = h("div", { class: "spr-ask" },
-        h("div", { class: "spr-ask-box", role: "dialog" },
-          h("div", { class: "spr-ask-title" }, title),
-          message ? h("p", {}, message) : null, input,
-          h("div", { class: "spr-ask-foot" }, ...buttons.map((b) => h("button", { class: "btn sm" + (b.primary ? " primary" : ""), onclick: () => pick(b) }, b.label)))));
-      box.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
-        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); pick(primary); }
-        else e.stopPropagation();
-      });
-      box.addEventListener("mousedown", (e) => { if (e.target === box) finish(null); });
-      S.root.append(box);
-      (input || box.querySelector(".primary") || box.querySelector("button")).focus();
-      input?.select();
-    });
-  }
+  const ask = (opts) => askIn(S.root, h, opts);
   /** Close the window, asking first when there are unsaved changes. */
   async function close() {
     if (!S) return;

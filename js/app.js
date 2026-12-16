@@ -21,6 +21,8 @@ import { createKanban } from "./kanban.js";
 import { createSprite } from "./sprite.js";
 import { createSfx } from "./sfx.js";
 import { createTours } from "./tours.js";
+import { createTilemap } from "./tilemap.js";
+import { shaderPage, prepareShader, channelsOf } from "./shader.js";
 import { createGraph } from "./graph.js";
 import { createSecrets } from "./secrets.js";
 import { createUses } from "./uses.js";
@@ -214,7 +216,7 @@ function removeAssets(paths) {
 /** Files for Python: the text files, plus the bytes of binary files so programs can open them. */
 const filesForPython = () => (assetBytes.size ? { ...project.files, ...Object.fromEntries(assetBytes) } : project.files);
 
-let sprite, sfx, tours; // the pixel-art editor, the sound effect maker and code tours (set up with the other modules below)
+let sprite, sfx, tours, tilemap; // the pixel-art editor, the sound effect maker, code tours and the tilemap editor (set up with the other modules below)
 function openAsset(path) {
   const meta = project.assets?.[path];
   if (!meta) return;
@@ -817,18 +819,18 @@ function openLocation(file, line) {
 /* =====================================================================
  * Languages
  * ===================================================================== */
-const LANGS = { tour: "json", http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck", ps1: "powershell", psm1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo",
+const LANGS = { tmj: "json", tsj: "json", tour: "json", http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck", ps1: "powershell", psm1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo",
   yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini", cfg: "ini", sql: "sql", sh: "shell", xml: "xml", csv: "plaintext", txt: "plaintext",
   awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge", jq: "jq", s65: "asm6502", a65: "asm6502", 6502: "asm6502",
   // editing only (no runner): colors, brackets and comments from Monaco
   jsx: "javascript", tsx: "typescript", cjs: "javascript", cts: "typescript", mts: "typescript", vue: "html", svelte: "html", scss: "scss", sass: "scss", less: "less",
   graphql: "graphql", gql: "graphql", dockerfile: "dockerfile", mk: "makefile", proto: "proto", tf: "hcl", tfvars: "hcl", hcl: "hcl", sol: "sol",
-  wgsl: "wgsl", glsl: "cpp", vert: "cpp", frag: "cpp", hlsl: "cpp", coffee: "coffeescript", litcoffee: "coffeescript", ink: "ink", wat: "wat", wast: "wat", hbs: "handlebars", handlebars: "handlebars", twig: "twig", pug: "pug", liquid: "liquid",
+  wgsl: "wgsl", glsl: "glsl", vert: "glsl", frag: "glsl", hlsl: "cpp", coffee: "coffeescript", litcoffee: "coffeescript", ink: "ink", wat: "wat", wast: "wat", hbs: "handlebars", handlebars: "handlebars", twig: "twig", pug: "pug", liquid: "liquid",
   mdx: "mdx", rst: "restructuredtext", sv: "systemverilog", svh: "systemverilog", v: "systemverilog", qs: "qsharp", bicep: "bicep", cypher: "cypher", rq: "sparql", sparql: "sparql",
   cshtml: "razor", razor: "razor", gradle: "kotlin", mips: "mips", s: "mips", gitignore: "ini", env: "ini", editorconfig: "ini", tex: "plaintext", nix: "plaintext" };
 // Languages Dexna can run. Python uses the main kernel; the rest run in a throwaway runner worker.
-const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo", awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge", jq: "jq", s65: "asm6502", a65: "asm6502", 6502: "asm6502", coffee: "coffee", litcoffee: "coffee", ink: "ink", wat: "wat" };
-const RUN_LANG_NAME = { wat: "WebAssembly", ink: "Ink", coffee: "CoffeeScript", jq: "jq", asm6502: "6502 Assembly", awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", prolog: "Prolog", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
+const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo", awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge", jq: "jq", s65: "asm6502", a65: "asm6502", 6502: "asm6502", coffee: "coffee", litcoffee: "coffee", ink: "ink", wat: "wat", frag: "glsl", glsl: "glsl", s: "mips", mips: "mips" };
+const RUN_LANG_NAME = { mips: "MIPS", glsl: "GLSL shader", wat: "WebAssembly", ink: "Ink", coffee: "CoffeeScript", jq: "jq", asm6502: "6502 Assembly", awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", prolog: "Prolog", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
 // Compiled languages run on a public online compiler (see js/online.js).
 for (const l of ONLINE_LANGS) { RUN_LANG_NAME[l.id] = l.name; for (const e of l.ext) { RUN_LANG[e] = l.id; if (!LANGS[e] || e === "sh") LANGS[e] = l.monaco; } }
 Object.assign(LANGS, { h: "c", hpp: "cpp", kts: "kotlin", htm: "html", f95: "fortran" });
@@ -1703,6 +1705,7 @@ treeEl.addEventListener("contextmenu", (e) => {
       if (cur && cur !== p && editor) items.push({ label: `Insert Reference in ${basename(cur)}`, run: () => { const pos = editor.getPosition(); const text = referenceTo(cur, p); editor.executeEdits("dexna-insert", [{ range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text, forceMoveMarkers: true }]); editor.focus(); } });
       if (isAsset(p)) items.push({ label: "Copy as Data URL", run: () => { const d = assetDataUrl(p); if (d) navigator.clipboard?.writeText(d).then(() => toast(`Copied ${basename(p)} as a data URL (${sizeLabel(d.length)})`, "ok"), () => toast("The browser did not allow copying", "warn")); } });
       if (tours.isTour(p)) items.push({ label: "Start This Tour", run: () => tours.start(p) });
+      if (tilemap.isMap(p)) items.push({ label: "Edit Tilemap…", run: () => tilemap.open(p) });
       if (isRunnable(p)) {
         items.push({ label: "Run This File", run: () => runFile({ path: p }) });
         items.push({ label: project.entry === p && project.pinEntry ? "Unset as Main File" : "Set as Main File", run: () => togglePinEntry(p) });
@@ -1811,6 +1814,8 @@ const LANG_STARTS = [
   { id: "tcl", name: "Tcl", ext: "tcl", desc: "Everything is a string: commands, lists, dicts and procs." },
   { id: "bc", name: "bc (big numbers)", ext: "bc", desc: "A calculator language with numbers of any size and as many decimals as you like." },
   { id: "asm6502", name: "6502 Assembly", ext: "s65", desc: "Machine code for the chip in classic home computers, on an emulated machine with a 32×32 pixel screen." },
+  { id: "mips", name: "MIPS assembly", ext: "s", desc: "The assembly language many courses teach, run by a simulator like MARS and SPIM." },
+  { id: "glsl", name: "GLSL shader", ext: "frag", desc: "Draw with math on the graphics card: a pixel shader that updates live as you type." },
   { id: "wat", name: "WebAssembly (text)", ext: "wat", desc: "The low-level language browsers run: write it as text, compile and run it on the spot." },
   { id: "ink", name: "Ink (interactive stories)", ext: "ink", desc: "Write branching stories with choices, knots and variables, and play them beside the editor." },
   { id: "coffee", name: "CoffeeScript", ext: "coffee", desc: "JavaScript with less punctuation: indentation, -> functions and comprehensions." },
@@ -2055,7 +2060,7 @@ async function openFile(key, { line, col = 1, focus = true, selectLen = 0 } = {}
   scheduleOutline();
 }
 
-const LANG_NAMES = { wat: "WebAssembly Text", ink: "Ink", asm6502: "6502 Assembly", jq: "jq", awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", carbon: "Carbon", hylo: "Hylo", hook: "Hook", cmake: "CMake", llvm: "LLVM IR", makefile: "Makefile", dockerfile: "Dockerfile", graphql: "GraphQL", scss: "SCSS", less: "Less", protobuf: "Protocol Buffers", proto: "Protocol Buffers", hcl: "HCL (Terraform)", solidity: "Solidity", sol: "Solidity", wgsl: "WGSL", coffee: "CoffeeScript", coffeescript: "CoffeeScript", handlebars: "Handlebars", twig: "Twig", pug: "Pug", liquid: "Liquid", mdx: "MDX", restructuredtext: "reStructuredText", systemverilog: "SystemVerilog", qsharp: "Q#", bicep: "Bicep", cypher: "Cypher", sparql: "SPARQL", razor: "Razor", mips: "MIPS Assembly", logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
+const LANG_NAMES = { glsl: "GLSL", wat: "WebAssembly Text", ink: "Ink", asm6502: "6502 Assembly", jq: "jq", awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", carbon: "Carbon", hylo: "Hylo", hook: "Hook", cmake: "CMake", llvm: "LLVM IR", makefile: "Makefile", dockerfile: "Dockerfile", graphql: "GraphQL", scss: "SCSS", less: "Less", protobuf: "Protocol Buffers", proto: "Protocol Buffers", hcl: "HCL (Terraform)", solidity: "Solidity", sol: "Solidity", wgsl: "WGSL", coffee: "CoffeeScript", coffeescript: "CoffeeScript", handlebars: "Handlebars", twig: "Twig", pug: "Pug", liquid: "Liquid", mdx: "MDX", restructuredtext: "reStructuredText", systemverilog: "SystemVerilog", qsharp: "Q#", bicep: "Bicep", cypher: "Cypher", sparql: "SPARQL", razor: "Razor", mips: "MIPS Assembly", logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
 const langName = (id) => LANG_NAMES[id] || MODES[id]?.name || (id ? id[0].toUpperCase() + id.slice(1) : "");
 
 const extTabs = [];
@@ -2833,6 +2838,7 @@ async function runFile({ debug = false, stopOnEntry = false, path, mode = "run",
     if (lang === "logo") return runLogoFile(path);
     if (lang === "asm6502") return run6502File(path);
     if (lang === "ink") return runInkFile(path);
+    if (lang === "glsl") return runShaderFile(path);
     if (isOnline(lang)) return runOnlineFile(path, ONLINE_BY_ID[lang]);
     return runOther(path, lang);
   }
@@ -3518,6 +3524,61 @@ function runInkFile(path) {
   refreshPreview({ announce: true });
   $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(entry)}</span>`;
 }
+/** Run a fragment shader in the preview; it then follows the file as you type (see updateShader). */
+function shaderTextures(path) {
+  const out = {};
+  for (const [k, ref] of Object.entries(channelsOf(textOf(path)))) {
+    const p = assetBytes.has(ref) ? ref : resolveRef(path, ref);
+    const url = assetDataUrl(p);
+    if (url) out[k] = url; else terminal.write(`iChannel${k}: ${ref} is not an image in this project\n`, "stderr");
+  }
+  return out;
+}
+function runShaderFile(path) {
+  showPanel("terminal");
+  if (settings.clearOnRun) terminal.clear();
+  clearRuntimeError(path);
+  terminal.separator(`Running ${path} (GLSL shader) at ${new Date().toLocaleTimeString()}`);
+  web.shaderChannels = JSON.stringify(channelsOf(textOf(path)));
+  web.shaderAnnounce = true; // the page may load twice; report the result once
+  web.love = false; web.logo = web.shaderHtml = shaderPage({ src: textOf(path), path, textures: shaderTextures(path) }); web.staticTitle = "Shader: "; web.path = path;
+  setPreviewWidth();
+  showPreview(true);
+  refreshPreview({ announce: true });
+  $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(path)}</span>`;
+}
+/** The shader file changed while its preview is showing: send the new code to the page (the clock keeps running). */
+function updateShader() {
+  const path = web.path;
+  if (!path || web.logo !== web.shaderHtml || project.files[path] == null) return;
+  const src = textOf(path);
+  if (JSON.stringify(channelsOf(src)) !== web.shaderChannels) return runShaderFile(path); // new textures: start again
+  web.logo = web.shaderHtml = shaderPage({ src, path, textures: shaderTextures(path) });
+  web.html = web.logo;
+  postToPreview({ dexnaShader: 1, ...prepareShader(src), lines: src.split("\n").length });
+}
+function showShaderProblems(m) {
+  const path = web.path, model = models.get(path);
+  if (!model) return;
+  const errs = (m.errors || []).filter((e) => !e.warning || m.ok);
+  monaco.editor.setModelMarkers(model, "runtime", errs.filter((e) => e.line).map((e) => ({ startLineNumber: e.line, endLineNumber: e.line, startColumn: model.getLineFirstNonWhitespaceColumn(e.line) || 1, endColumn: model.getLineMaxColumn(e.line), message: e.message, severity: e.warning ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error, source: "GLSL" })));
+  const hard = errs.filter((e) => !e.warning && e.line);
+  runtimeDecos.set(path, model.deltaDecorations(runtimeDecos.get(path) || [], hard.map((e) => ({ range: new monaco.Range(e.line, 1, e.line, 1), options: { isWholeLine: true, className: "dx-error-line" } }))));
+  if (!m.announce || !web.shaderAnnounce) return;
+  web.shaderAnnounce = false;
+  for (const e of errs) terminal.write(`${path}${e.line ? ":" + e.line : ""}: ${e.warning ? "warning: " : ""}${e.message}\n`, e.warning ? "stdout" : "stderr");
+  if (m.ok) terminal.system("The shader compiled. It follows your edits as you type; drag in the preview to move iMouse, Space pauses.", "ok");
+  else terminal.system(`The shader did not compile (${hard.length || errs.length} error${(hard.length || errs.length) === 1 ? "" : "s"}).`, "stderr");
+}
+async function saveShaderShot(dataUrl) {
+  if (!/^data:image\/png;base64,/.test(dataUrl || "")) return;
+  const bytes = new Uint8Array(await (await fetch(dataUrl)).arrayBuffer());
+  const base = "shots/" + basename(web.path || "shader").replace(/\.\w+$/, "");
+  let p = base + ".png";
+  for (let i = 2; assetBytes.has(p) || project.files[p] != null; i++) p = `${base}-${i}.png`;
+  await addAssets({ [p]: bytes });
+  toast(`Saved ${p}`, "ok");
+}
 /** Compile errors from a story page: list them in the terminal and mark their lines. */
 function showInkProblems(raw) {
   const list = parseInkErrors(raw || [], web.inkEntry || web.path);
@@ -3552,6 +3613,7 @@ function runWeb(path) {
   $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(path)}</span>`;
 }
 function schedulePreview() {
+  if (web.path && web.logo && web.logo === web.shaderHtml && project.active === web.path) { clearTimeout(web.timer); web.timer = setTimeout(updateShader, 250); return; }
   if (!web.path || web.love || web.logo) return; // a game restarts only when you press Run again
   clearTimeout(web.timer);
   web.timer = setTimeout(() => refreshPreview(), 450);
@@ -3602,6 +3664,10 @@ function setupPreview() {
       if (!m.cancel && m.line && web.path) revealPicked(web.path, m.line, m.tag);
     } else if (m.type === "ink-problems") {
       showInkProblems(m.errors);
+    } else if (m.type === "shader-problems") {
+      showShaderProblems(m);
+    } else if (m.type === "shader-shot") {
+      saveShaderShot(m.data).catch((e) => toast("Could not save the frame: " + e.message, "error"));
     } else if (m.type === "storage") {
       try { localStorage.setItem("dexna:webstore:" + project.id, JSON.stringify(m.items || {})); } catch (_) {}
     } else terminal.write(String(m.text) + "\n", m.type === "error" || m.type === "warn" ? "stderr" : "stdout");
@@ -3668,7 +3734,7 @@ const FENCE_LANG = {
 };
 const SHELL_FENCE = /^(bash|sh|shell|zsh|console|terminal|cmd|bat|powershell|ps1|text|txt|plaintext|output)$/i;
 /** The file extension to run a Markdown code block with, from its fence (```python, ```rs, ```c#...); null if Dexna can't run it. */
-const FENCE_ALIAS = { "c#": "cs", "f#": "fs", shell: "sh", bash: "sh", sh: "sh", powershell: "ps1", pwsh: "ps1", batch: "bat", bat: "bat", cmd: "bat", scheme: "scm", prolog: "pro", brainfuck: "bf", forth: "fth", befunge: "bf93", tcl: "tcl", awk: "awk", jq: "jq", coffee: "coffee", coffeescript: "coffee", ink: "ink", wat: "wat", wasm: "wat", webassembly: "wat", 6502: "s65", asm6502: "s65", bc: "bc", logo: "logo", basic: "bas", qbasic: "bas", objc: "m", "objective-c": "m", ocaml: "ml", haskell: "hs", elixir: "ex", erlang: "erl", lisp: "lisp", "common-lisp": "lisp", clojure: "clj", cuda: "cu", carbon: "carbon", llvm: "ll", cmake: "cmake", asm: "asm", nasm: "asm", fortran: "f90" };
+const FENCE_ALIAS = { "c#": "cs", "f#": "fs", shell: "sh", bash: "sh", sh: "sh", powershell: "ps1", pwsh: "ps1", batch: "bat", bat: "bat", cmd: "bat", scheme: "scm", prolog: "pro", brainfuck: "bf", forth: "fth", befunge: "bf93", tcl: "tcl", awk: "awk", jq: "jq", coffee: "coffee", coffeescript: "coffee", ink: "ink", wat: "wat", wasm: "wat", webassembly: "wat", glsl: "glsl", frag: "glsl", shader: "glsl", mips: "mips", 6502: "s65", asm6502: "s65", bc: "bc", logo: "logo", basic: "bas", qbasic: "bas", objc: "m", "objective-c": "m", ocaml: "ml", haskell: "hs", elixir: "ex", erlang: "erl", lisp: "lisp", "common-lisp": "lisp", clojure: "clj", cuda: "cu", carbon: "carbon", llvm: "ll", cmake: "cmake", asm: "asm", nasm: "asm", fortran: "f90" };
 function extForFence(fence) {
   const f = (fence || "").toLowerCase();
   if (!f || /^(console|terminal|text|txt|plaintext|output|json|yaml|yml|xml|diff|md|markdown|css|zsh|toml|ini|csv)$/.test(f)) return null;
@@ -5363,6 +5429,8 @@ macros = createMacros(API);
 sprite = createSprite(API);
 sfx = createSfx(API);
 tours = createTours(API);
+tilemap = createTilemap(API);
+COMMANDS.push(...tilemap.commands);
 COMMANDS.push(...tours.commands);
 COMMANDS.push(...createSlides(API, extras).commands, ...createKanban(API).commands, ...sprite.commands, ...sfx.commands, ...createGraph(API, extras.scm).commands,
   ...secrets.commands, ...uses.commands, ...createCompare(API).commands, ...openEditors.commands, ...macros.commands);
@@ -5551,7 +5619,7 @@ function quickOpen(prefix = "") {
 }
 
 const MENUS = {
-  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "wk-readme", "wk-editorconfig", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "wk-revert", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "wk-trim-all", "wk-lf-all", "wk-bulk-rename", "wk-dupes", "-", "cmp-project", "cmp-copy", "-", "kb-new", "kb-open", "sl-new", "sl-present", "sl-export", "spr-new", "spr-edit", "sfx-open", "-", "rename-project", "duplicate-project", "delete-project"],
+  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "wk-readme", "wk-editorconfig", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "wk-revert", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "wk-trim-all", "wk-lf-all", "wk-bulk-rename", "wk-dupes", "-", "cmp-project", "cmp-copy", "-", "kb-new", "kb-open", "sl-new", "sl-present", "sl-export", "spr-new", "spr-edit", "tm-new", "tm-open", "sfx-open", "-", "rename-project", "duplicate-project", "delete-project"],
   Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "ek-seq", "ek-select-re", "ek-symbol", "ek-log", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "mc-record", "mc-play", "mc-play-n", "mc-lines", "mc-save", "mc-saved", "-", "palette"],
   Text: [...extras.textMenu, "-", "ek-keep", "ek-drop", "ek-prefix", "ek-suffix", "ek-sort-col", "ek-texttable", "ek-stats"],
   Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "dk-term-copy", "-", "run-on-save"],
@@ -5635,6 +5703,8 @@ const GUIDE = [
   { id: "tcl", name: "Tcl", where: "device", notes: ["A built-in Tcl 8.6: set, expr (with big integers), if/while/for/foreach/lmap, proc with defaults and args, upvar/uplevel/global, lists, dicts, arrays, string, format/scan, regexp/regsub, switch, catch/try/throw, apply", "gets stdin reads a line from the terminal; source loads another .tcl file of the project", "No Tk, sockets, files on disk, namespaces or TclOO"] },
   { id: "bc", name: "bc", where: "device", notes: ["Arbitrary precision: integers of any size, and scale sets the digits after the point (it starts at 0, or 20 when the first line mentions -l)", "Variables, arrays, define with auto, if/while/for, ibase/obase, print and strings", "The math library is always there: s(x), c(x), a(x), l(x), e(x) and sqrt(x)"] },
   { id: "asm6502", name: "6502 Assembly", where: "device", notes: ["A two-pass assembler and an emulated 6502 that runs in the preview: Run, Pause, Step and Reset, the registers and flags, the current source line and a memory viewer", "The screen is 32×32 pixels at $0200-$05FF (one byte per pixel, colors 0-15). $FE gives a random byte, $FF the last key (arrow keys are $80-$83), and a byte written to $F001 is printed", "Labels, define NAME value, NAME = value, *= / .org, .byte/dcb, .word, .asciiz, .fill and expressions with < (low byte) and > (high byte). Programs load at $0600; BRK stops"] },
+  { id: "mips", name: "MIPS assembly", where: "device", notes: ["A .s or .mips file runs in a simulator that follows MARS and SPIM: registers by name ($t0) or number ($8), .data and .text, .word .half .byte .float .double .ascii .asciiz .space .align, .eqv, .include and .macro", "Integer, branch, jump, load and store instructions, multiply and divide with hi and lo, floating point ($f0 to $f31, single and double), and the usual pseudo-instructions: li la move not neg abs b beqz bnez blt bgt ble bge seq sne rem subi mul and div with three operands", "System calls in $v0: 1 print int, 2 print float, 3 print double, 4 print string, 5 read int, 6 read float, 7 read double, 8 read string, 9 sbrk, 10 exit, 11 print char, 12 read char, 17 exit with a code, 30 time, 34 print hex, 35 print binary, 36 print unsigned, 40 to 44 random numbers", "Runtime errors (overflow, a bad address, an unaligned word, dividing by zero) stop with the line marked and the registers listed. A program that prints nothing shows the registers it changed. The program starts at main (or the first instruction); jr $ra from main also ends it"] },
+  { id: "glsl", name: "GLSL shaders", where: "device", notes: ["A .frag or .glsl file runs as a full-screen pixel shader in the preview with WebGL, and the preview updates as you type (it keeps the last version that compiled while there are errors, which are marked at their line)", "Shadertoy style: write void mainImage(out vec4 fragColor, in vec2 fragCoord) and use iTime, iTimeDelta, iFrame, iResolution, iMouse (drag in the preview), iDate and iChannel0 to iChannel3", "Or write a whole shader with void main(): GLSL ES 1.0 with gl_FragColor, or #version 300 es. The uniforms u_time, u_resolution and u_mouse are set when you declare them (The Book of Shaders style)", "Images from the project become textures with a comment such as // iChannel0: images/rock.png. Space pauses; Save PNG stores the current frame in a shots folder"] },
   { id: "wat", name: "WebAssembly", where: "device", notes: ["WebAssembly text is compiled with wabt (downloaded the first time) and run by your browser. Compile errors show the line and column", "The main, _start or run export is called. Imports you can use: env.print(ptr, len), env.println, env.print_str (zero-terminated), env.print_i32/i64/f32/f64, env.print_char, env.read_i32, env.read_f64, env.random, env.now and console.log", "WASI fd_write, fd_read, proc_exit, random_get and clock_time_get work too, so hello world programs written for WASI run. Strings need a memory: export one as \"memory\""] },
   { id: "ink", name: "Ink", where: "device", notes: ["Ink is a language for branching stories. Run a .ink file and the story plays in the preview, with Back (undo a choice), Restart and the story's variables", "INCLUDE other .ink files of the project; running an included file plays the story that includes it", "Compile errors and warnings are marked in the editor at their line. The ink compiler (inkjs) is downloaded the first time"] },
   { id: "coffee", name: "CoffeeScript", where: "device", notes: ["CoffeeScript 2 compiles to modern JavaScript and runs like a JavaScript file: console.log goes to the terminal, prompt() asks in the terminal, and import works between .coffee, .js and .ts files", "Errors point at the CoffeeScript line. The compiler is downloaded the first time it is used", "In a web page, <script src=\"app.coffee\"> works too (and type=\"text/coffeescript\" for inline scripts)"] },
