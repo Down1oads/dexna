@@ -110,10 +110,10 @@ const TYPES = {
   // editing only
   jsx: ["Rx", "#1b93b5"], tsx: ["Rt", "#235a97"], vue: ["V", "#2f9e6e"], svelte: ["Sv", "#e0400a"], scss: ["Ss", "#c2537f"], sass: ["Ss", "#c2537f"], less: ["Le", "#1d365d"],
   graphql: ["Gq", "#d0008a"], gql: ["Gq", "#d0008a"], dockerfile: ["Dk", "#1d87d6"], mk: ["Mk", "#5f6f78"], proto: ["Pb", "#3b7dc4"], tf: ["Tf", "#7b42bc"], tfvars: ["Tf", "#7b42bc"], hcl: ["Tf", "#7b42bc"],
-  sol: ["So", "#4a4a6a"], wgsl: ["Wg", "#005a9c"], glsl: ["Gl", "#4f7c99"], vert: ["Gl", "#4f7c99"], frag: ["Gl", "#4f7c99"], hlsl: ["Hl", "#5a4f99"], coffee: ["Co", "#6f4e37"],
+  sol: ["So", "#4a4a6a"], wgsl: ["Wg", "#005a9c"], dot: ["Gv", "#2e6f40"], gv: ["Gv", "#2e6f40"], glsl: ["Gl", "#4f7c99"], vert: ["Gl", "#4f7c99"], frag: ["Gl", "#4f7c99"], hlsl: ["Hl", "#5a4f99"], coffee: ["Co", "#6f4e37"],
   hbs: ["Hb", "#d66a20"], handlebars: ["Hb", "#d66a20"], twig: ["Tw", "#4f8f36"], pug: ["Pg", "#a86454"], liquid: ["Lq", "#3b7fc9"], mdx: ["Mx", "#c88400"], rst: ["Re", "#3a3a3a"],
   sv: ["Vl", "#5c62c5"], svh: ["Vl", "#5c62c5"], v: ["Vl", "#5c62c5"], qs: ["Q#", "#5c2d91"], bicep: ["Bi", "#3b86a8"], cypher: ["Cy", "#0079a8"], rq: ["Sp", "#0c4597"], sparql: ["Sp", "#0c4597"],
-  cshtml: ["Rz", "#512bd4"], razor: ["Rz", "#512bd4"], gradle: ["Gr", "#02303a"], kts: ["Kt", "#7f52ff"], mips: ["Mi", "#8a5a2b"], s: ["Mi", "#8a5a2b"], tex: ["Te", "#3d6117"], nix: ["Nx", "#5277c3"],
+  cshtml: ["Rz", "#512bd4"], razor: ["Rz", "#512bd4"], gradle: ["Gr", "#02303a"], kts: ["Kt", "#7f52ff"], mips: ["Mi", "#8a5a2b"], s: ["Mi", "#8a5a2b"], rv: ["RV", "#283272"], chip: ["Ch", "#c2416b"], tex: ["Te", "#3d6117"], nix: ["Nx", "#5277c3"],
   gitignore: ["Gi", "#d0482b"], env: ["En", "#7a7a2a"], editorconfig: ["Ec", "#6b6b6b"], lock: ["Lk", "#8a8a8a"], log: ["Lo", "#6a7888"],
 };
 

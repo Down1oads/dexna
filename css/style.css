@@ -2225,3 +2225,34 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   .tm-stage { order: 1; min-height: 300px; }
   .tm-side { order: 2; border-right: 0; }
 }
+/* Chiptune Maker */
+.mus-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.mus-play { min-width: 64px; }
+.mus-field { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg-dim); }
+.mus-num { width: 64px; padding: 3px 6px; }
+.mus-hint { margin-left: auto; }
+.mus-info { white-space: nowrap; }
+.mus-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px 1fr; grid-template-rows: minmax(0, 1fr); }
+.mus-side { gap: 8px; }
+.mus-chs { display: flex; flex-direction: column; gap: 4px; }
+.mus-ch { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--r-sm); cursor: pointer; }
+.mus-ch:hover { background: var(--bg-hover); }
+.mus-ch.on { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.mus-chtop { display: flex; align-items: center; gap: 6px; }
+.mus-chname { flex: 1; font-size: 12.5px; }
+.mus-chtop .btn { padding: 0 6px; min-width: 0; height: 22px; }
+.mus-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.mus-ch input[type=range] { width: 100%; }
+.mus-duty { padding: 2px 4px; font-size: 12px; }
+.mus-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mus-chip { min-width: 30px; justify-content: center; font-family: var(--mono); }
+.mus-chip.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mus-chip.playing { box-shadow: inset 0 -2px 0 var(--fg); }
+.mus-stage { min-width: 0; min-height: 0; overflow: auto; background: var(--bg-1, var(--bg)); }
+.mus-roll { display: block; touch-action: none; cursor: crosshair; }
+@media (max-width: 760px) {
+  .mus-body { grid-template-columns: 1fr; grid-template-rows: minmax(280px, 1fr) auto; overflow-y: auto; }
+  .mus-stage { order: 1; min-height: 280px; }
+  .mus-side { order: 2; border-right: 0; }
+  .mus-hint { display: none; }
+}

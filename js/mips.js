@@ -19,12 +19,12 @@ export function regNum(tok) {
 }
 export function fregNum(tok) { const m = /^\$f(\d+)$/.exec(String(tok).trim()); return m && +m[1] < 32 ? +m[1] : -1; }
 
-class AsmError extends Error { constructor(msg, loc) { super(msg); this.loc = loc; } }
+export class AsmError extends Error { constructor(msg, loc) { super(msg); this.loc = loc; } }
 
 /* ---------------- source: includes, .eqv, macros ---------------- */
 function splitLines(text, file) { return String(text).replace(/\r\n?/g, "\n").split("\n").map((t, i) => ({ text: t, file, line: i + 1 })); }
 /** Remove a # comment (outside quotes and character literals). */
-function stripComment(s) {
+export function stripComment(s) {
   let q = null;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -34,7 +34,7 @@ function stripComment(s) {
   }
   return s;
 }
-function expandSource(files, entry, errors) {
+export function expandSource(files, entry, errors) {
   const seen = new Set();
   const load = (file, depth, from) => {
     if (files[file] == null) { errors.push({ file: from?.file || entry, line: from?.line || 1, message: `Can't find the file ${file} to include` }); return []; }
@@ -114,7 +114,7 @@ export function splitOperands(s) {
   }
   return out.filter((x, i) => x !== "" || i < out.length - 1);
 }
-function unescape(s, loc) {
+export function unescape(s, loc) {
   return s.replace(/\\(x[0-9a-fA-F]{2}|[0-7]{1,3}|.)/g, (_, e) => {
     if (e[0] === "x") return String.fromCharCode(parseInt(e.slice(1), 16));
     if (/^[0-7]+$/.test(e)) return String.fromCharCode(parseInt(e, 8));
@@ -156,7 +156,7 @@ export const INSTRUCTIONS = Object.keys(SHAPES);
 const OPS = Object.fromEntries(INSTRUCTIONS.map((n, i) => [n, i]));
 
 /* ---------------- assembler ---------------- */
-function parseNumber(t) {
+export function parseNumber(t) {
   t = t.trim();
   let m;
   if ((m = /^'(\\.|[^\\'])'$/.exec(t))) return unescape(m[1]).charCodeAt(0);
@@ -166,7 +166,8 @@ function parseNumber(t) {
   return null;
 }
 /** A value: a number, a label, or label±number, or a simple sum of those. */
-function evalExpr(t, labels, loc, { allowLabels = true } = {}) {
+export function evalExpr(t, labels, loc, { allowLabels = true } = {}) {
+  if (/^\s*'(\\.|[^\\'])'\s*$/.test(t)) return { v: parseNumber(t), usedLabel: false }; // ' ' keeps its space
   const parts = t.replace(/\s+/g, "").match(/[+-]?[^+-]+/g);
   if (!parts) throw new AsmError(`Expected a value, got "${t}"`, loc);
   let v = 0, usedLabel = false;
@@ -196,8 +197,10 @@ function parseMem(t, labels, loc) {
 }
 
 /** Assemble MIPS source. Returns { code: [instr], data: Uint8Array image from DATA_SEG base, labels, errors, entry }. */
-export function assemble(files, entry) {
-  if (typeof files === "string") { files = { "main.s": files }; entry = "main.s"; }
+export function assemble(files, entry) { return assembleWith(files, entry, { shapes: SHAPES, encode, name: "main.s" }); }
+/** The two-pass assembler, shared with RISC-V: arch gives the instruction table and how to read operands. */
+export function assembleWith(files, entry, arch) {
+  if (typeof files === "string") { files = { [arch.name]: files }; entry = arch.name; }
   const errors = [];
   const lines = expandSource(files, entry, errors);
   const labels = new Map();
@@ -226,9 +229,11 @@ export function assemble(files, entry) {
         const dir = word;
         if (dir === ".text" || dir === ".ktext") { seg = "text"; continue; }
         if (dir === ".data" || dir === ".kdata" || dir === ".rdata" || dir === ".sdata") { seg = "data"; if (rest.trim()) dataAddr = evalExpr(rest, labels, l, { allowLabels: false }).v >>> 0; continue; }
-        if ([".globl", ".global", ".extern", ".ent", ".end", ".set", ".type", ".size", ".section"].includes(dir)) continue;
+        if (dir === ".section" && /^\.?(text|data|rodata|bss|sdata)\b/.test(rest.trim())) { seg = /text/.test(rest) ? "text" : "data"; continue; }
+        if ([".globl", ".global", ".extern", ".ent", ".end", ".set", ".type", ".size", ".section", ".option", ".file", ".attribute", ".p2align", ".balign", ".ident"].includes(dir)) continue;
+        if (dir === ".bss" || dir === ".rodata") { seg = "data"; continue; }
         if (seg === "text") throw new AsmError(`${dir} belongs in the .data section`, l);
-        const sizes = { ".word": 4, ".half": 2, ".byte": 1, ".float": 4, ".double": 8 };
+        const sizes = { ".word": 4, ".half": 2, ".byte": 1, ".float": 4, ".double": 8, ".dword": 8, ".short": 2, ".long": 4 };
         if (sizes[dir]) {
           const n = sizes[dir]; align(n);
           const items = splitOperands(rest);
@@ -238,7 +243,7 @@ export function assemble(files, entry) {
             const count = rep ? +rep[2] : 1, val = rep ? rep[1] : it;
             for (let k = 0; k < count; k++) { pending.push({ dir, addr: dataAddr, val, l }); dataAddr += n; }
           }
-        } else if (dir === ".ascii" || dir === ".asciiz") {
+        } else if (dir === ".ascii" || dir === ".asciiz" || dir === ".asciz" || dir === ".string") {
           for (const s of splitOperands(rest)) {
             const sm = /^"((?:\\.|[^"\\])*)"$/.exec(s);
             if (!sm) throw new AsmError(`${dir} needs a string in double quotes`, l);
@@ -246,9 +251,9 @@ export function assemble(files, entry) {
             const bytes = new TextEncoder().encode(str);
             pending.push({ dir: ".bytes", addr: dataAddr, bytes });
             dataAddr += bytes.length;
-            if (dir === ".asciiz") { pending.push({ dir: ".bytes", addr: dataAddr, bytes: new Uint8Array(1) }); dataAddr += 1; }
+            if (dir !== ".ascii") { pending.push({ dir: ".bytes", addr: dataAddr, bytes: new Uint8Array(1) }); dataAddr += 1; }
           }
-        } else if (dir === ".space") { dataAddr += Math.max(0, evalExpr(rest, labels, l, { allowLabels: false }).v); }
+        } else if (dir === ".space" || dir === ".zero") { dataAddr += Math.max(0, evalExpr(rest, labels, l, { allowLabels: false }).v); }
         else if (dir === ".align") { align(2 ** Math.max(0, Math.min(8, evalExpr(rest, labels, l, { allowLabels: false }).v))); }
         else throw new AsmError(`Unknown directive ${dir}`, l);
         fresh.length = 0;
@@ -257,7 +262,7 @@ export function assemble(files, entry) {
         continue;
       }
       if (seg !== "text") throw new AsmError(`"${word}" is an instruction; put it after .text`, l);
-      if (!SHAPES[word]) throw new AsmError(`Unknown instruction "${word}"`, l);
+      if (!arch.shapes[word]) throw new AsmError(`Unknown instruction "${word}"`, l);
       code.push({ name: word, rest, l, addr: textAddr });
       textAddr += 4;
     } catch (e) { if (e instanceof AsmError) fail(e, l); else throw e; }
@@ -275,15 +280,16 @@ export function assemble(files, entry) {
         continue;
       }
       const v = evalExpr(p.val, labels, p.l).v;
-      if (p.dir === ".word") dv.setInt32(o, v | 0, true);
-      else if (p.dir === ".half") dv.setInt16(o, v, true);
+      if (p.dir === ".word" || p.dir === ".long") dv.setInt32(o, v | 0, true);
+      else if (p.dir === ".dword") dv.setBigInt64(o, BigInt(Math.trunc(v)), true);
+      else if (p.dir === ".half" || p.dir === ".short") dv.setInt16(o, v, true);
       else dv.setInt8(o, (v << 24) >> 24);
     } catch (e) { if (e instanceof AsmError) fail(e, p.l); else throw e; }
   }
   const out = [];
   for (const c of code) {
-    try { out.push(encode(c, labels)); }
-    catch (e) { if (e instanceof AsmError) { fail(e, c.l); out.push({ op: OPS.nop, l: c.l, addr: c.addr }); } else throw e; }
+    try { out.push(arch.encode(c, labels)); }
+    catch (e) { if (e instanceof AsmError) { fail(e, c.l); out.push({ op: 0, name: "nop", l: c.l, addr: c.addr }); } else throw e; }
   }
   const start = labels.has("main") ? labels.get("main") : TEXT_BASE;
   if (labels.has("main") && (start < TEXT_BASE || start >= textAddr)) errors.push({ file: entry, line: 1, message: "main is not a label in .text" });
@@ -333,7 +339,7 @@ const describe = (k) => ({ d: "$rd", s: "$rs", t: "$rt", D: "$fd", S: "$fs", T: 
 /* ---------------- simulator ---------------- */
 export class MipsError extends Error { constructor(msg, ins) { super(msg); this.ins = ins; } }
 
-function javaFloat(v, single) {
+export function javaFloat(v, single) {
   if (Number.isNaN(v)) return "NaN";
   if (v === Infinity) return "Infinity";
   if (v === -Infinity) return "-Infinity";

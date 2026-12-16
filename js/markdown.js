@@ -65,6 +65,7 @@ export function renderMarkdown(text, { highlight } = {}) {
       i++;
       const code = body.join("\n");
       if (/^mermaid$/i.test(lang)) { out.push(`<div class="mermaid"${at(start)}>${esc(code)}</div>`); continue; }
+      if (/^(dot|graphviz|gv)$/i.test(lang)) { out.push(`<div class="dx-dot"${at(start)}>${esc(code)}</div>`); continue; }
       if (/^(math|latex|tex|katex)$/i.test(lang)) { out.push(`<div class="dx-math display"${at(start)}>${esc(code)}</div>`); continue; }
       const hl = highlight?.(code, lang);
       out.push(`<pre${at(start)}${lang ? ` data-lang="${esc(lang)}"` : ""}><code${lang ? ` class="language-${esc(lang)}"` : ""}>${hl ?? esc(code)}</code></pre>`);
@@ -225,8 +226,9 @@ img { max-width: 100%; }
 kbd { font: 12px "JetBrains Mono", monospace; padding: 2px 5px; border: 1px solid ${c.border}; border-bottom-width: 2px; border-radius: 4px; }
 del { opacity: .7; }
 .empty { color: ${c.muted}; font-style: italic; }
-.mermaid { margin: 0 0 1em; text-align: center; overflow-x: auto; }
-.mermaid:not([data-done]) { white-space: pre; font: 12.5px "JetBrains Mono", monospace; color: ${c.muted}; text-align: left; }
+.mermaid, .dx-dot { margin: 0 0 1em; text-align: center; overflow-x: auto; }
+.dx-dot svg { max-width: 100%; height: auto; }
+.mermaid:not([data-done]), .dx-dot:not([data-done]) { white-space: pre; font: 12.5px "JetBrains Mono", monospace; color: ${c.muted}; text-align: left; }
 .mermaid svg { max-width: 100%; height: auto; }
 .dx-math.display { display: block; margin: 0 0 1em; overflow-x: auto; overflow-y: hidden; text-align: center; }
 span.dx-math.display { margin: .5em 0; }

@@ -51,6 +51,22 @@ export const MODES = {
       S("input", "input files", "# input: ${0:data.txt}"),
     ],
   },
+  riscv: {
+    name: "RISC-V Assembly",
+    mode: { line: "#", labels: true, directives: /\s*\.\w+/, ident: /[A-Za-z_][\w.]*/, chars: true },
+    keywords: "add sub sll slt sltu xor srl sra or and addi slti sltiu xori ori andi slli srli srai lb lh lw lbu lhu sb sh sw beq bne blt bge bltu bgeu bgt ble bgtu bleu beqz bnez blez bgez bltz bgtz jal jalr j jr call tail ret lui auipc li la mv not neg seqz snez sltz sgtz nop ecall ebreak fence mul mulh mulhsu mulhu div divu rem remu flw fsw fld fsd fadd.s fsub.s fmul.s fdiv.s fsqrt.s fmin.s fmax.s fmadd.s fmsub.s fsgnj.s fsgnjn.s fsgnjx.s feq.s flt.s fle.s fclass.s fcvt.w.s fcvt.wu.s fcvt.s.w fcvt.s.wu fmv.x.w fmv.w.x fmv.s fabs.s fneg.s fadd.d fsub.d fmul.d fdiv.d fsqrt.d fmin.d fmax.d feq.d flt.d fle.d fcvt.w.d fcvt.d.w fcvt.s.d fcvt.d.s fmv.d fabs.d fneg.d rdcycle rdtime rdinstret",
+    builtins: "zero ra sp gp tp t0 t1 t2 t3 t4 t5 t6 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 a0 a1 a2 a3 a4 a5 a6 a7 fp ft0 ft1 ft2 ft3 ft4 ft5 ft6 ft7 ft8 ft9 ft10 ft11 fs0 fs1 fs2 fs3 fs4 fs5 fs6 fs7 fs8 fs9 fs10 fs11 fa0 fa1 fa2 fa3 fa4 fa5 fa6 fa7 rtz rne rdn rup rmm",
+    snippets: [
+      S("program", "a whole program", "        .data\nmsg:    .string \"${1:Hello}\\n\"\n\n        .text\nmain:   li   a7, 4\n        la   a0, msg\n        ecall\n        ${0}\n        li   a7, 10\n        ecall"),
+      S("printint", "print an integer", "li   a7, 1\nmv   a0, ${1:t0}\necall"),
+      S("printstr", "print a string", "li   a7, 4\nla   a0, ${1:msg}\necall"),
+      S("readint", "read an integer into a0", "li   a7, 5\necall\nmv   ${1:t0}, a0"),
+      S("exit", "end the program", "li   a7, 10\necall"),
+      S("loop", "counting loop", "li   ${1:t0}, 0\n${2:loop}:\n        bge  ${1:t0}, ${3:t1}, ${4:end}\n        ${0}\n        addi ${1:t0}, ${1:t0}, 1\n        j    ${2:loop}\n${4:end}:"),
+      S("func", "function with a stack frame", "${1:func}:\n        addi sp, sp, -16\n        sw   ra, 12(sp)\n        sw   s0, 8(sp)\n        ${0}\n        lw   s0, 8(sp)\n        lw   ra, 12(sp)\n        addi sp, sp, 16\n        ret"),
+      S("macro", "a macro", ".macro ${1:print_int} (%${2:x})\n        li   a7, 1\n        mv   a0, %${2:x}\n        ecall\n.end_macro"),
+    ],
+  },
   mips: {
     name: "MIPS Assembly",
     keywords: "add addu addi addiu sub subu subi and andi or ori xor xori nor slt sltu slti sltiu sll srl sra sllv srlv srav mult multu div divu mfhi mflo mthi mtlo mul rem lui lw lh lhu lb lbu sw sh sb beq bne blez bgtz bltz bgez j jal jr jalr syscall nop break li la move not neg abs b beqz bnez blt bgt ble bge bltu bgtu seq sne sge sgt sle rol ror l.s s.s l.d s.d add.s sub.s mul.s div.s add.d sub.d mul.d div.d mov.s mov.d cvt.s.w cvt.w.s cvt.d.w c.eq.s c.lt.s c.le.s bc1t bc1f mtc1 mfc1 li.s li.d .data .text .globl .word .half .byte .float .double .ascii .asciiz .space .align .eqv .macro .end_macro .include",
@@ -64,6 +80,21 @@ export const MODES = {
       S("loop", "counting loop", "li   ${1:\\$t0}, 0\n${2:loop}:\n        bge  ${1:\\$t0}, ${3:10}, ${4:end}\n        ${0}\n        addi ${1:\\$t0}, ${1:\\$t0}, 1\n        j    ${2:loop}\n${4:end}:"),
       S("func", "function with a stack frame", "${1:func}:\n        addi \\$sp, \\$sp, -8\n        sw   \\$ra, 4(\\$sp)\n        sw   \\$s0, 0(\\$sp)\n        ${0}\n        lw   \\$s0, 0(\\$sp)\n        lw   \\$ra, 4(\\$sp)\n        addi \\$sp, \\$sp, 8\n        jr   \\$ra"),
       S("macro", "a macro", ".macro ${1:print_int} (%${2:x})\n        li   \\$v0, 1\n        move \\$a0, %${2:x}\n        syscall\n.end_macro"),
+    ],
+  },
+  dot: {
+    name: "Graphviz DOT",
+    keywords: "strict graph digraph subgraph node edge",
+    builtins: "label shape color fillcolor fontcolor fontname fontsize style rankdir rank splines nodesep ranksep dir arrowhead arrowtail penwidth width height bgcolor compound lhead ltail xlabel constraint weight layout overlap box ellipse circle record plaintext none diamond doublecircle point filled rounded dashed dotted bold invis LR TB same",
+    snippets: [
+      S("digraph", "directed graph", "digraph ${1:G} {\n    ${0:a -> b;}\n}"),
+      S("graph", "undirected graph", "graph ${1:G} {\n    ${0:a -- b;}\n}"),
+      S("cluster", "a box around nodes", "subgraph cluster_${1:name} {\n    label=\"${2:Group}\";\n    ${0}\n}"),
+      S("node", "default node style", "node [shape=${1:box}, style=\"${2:rounded,filled}\", fillcolor=\"${3:#eef3fb}\"];"),
+      S("rank", "nodes on the same row", "{ rank=same; ${0:a; b;} }"),
+      S("record", "record node with fields", "${1:n} [shape=record, label=\"{${2:name}|${3:field one\\\\lfield two\\\\l}}\"];"),
+      S("lr", "left to right layout", "rankdir=LR;"),
+      S("engine", "pick a layout engine", "// engine: ${0:neato}"),
     ],
   },
   glsl: {
@@ -780,6 +811,29 @@ export function registerLanguageModes(monaco) {
     ] },
   });
   L.setLanguageConfiguration("forth", { comments: { lineComment: "\\" }, brackets: [["(", ")"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: '"', close: '"' }] });
+  // Graphviz DOT: graphs, attributes in brackets, quoted and HTML labels, comments
+  if (!L.getLanguages().some((l) => l.id === "dot")) L.register({ id: "dot", extensions: [".dot", ".gv"], aliases: ["Graphviz DOT", "Graphviz"] });
+  L.setMonarchTokensProvider("dot", {
+    ignoreCase: true,
+    keywords: ["strict", "graph", "digraph", "subgraph", "node", "edge"],
+    attrs: ["label", "shape", "color", "fillcolor", "fontcolor", "fontname", "fontsize", "style", "rankdir", "rank", "rankdir", "splines", "nodesep", "ranksep", "dir", "arrowhead", "arrowtail", "arrowsize", "penwidth", "width", "height", "fixedsize", "bgcolor", "compound", "lhead", "ltail", "headlabel", "taillabel", "xlabel", "constraint", "weight", "group", "margin", "pad", "concentrate", "layout", "overlap", "sep", "size", "ratio", "labelloc", "labeljust", "peripheries", "sides", "skew", "distortion", "orientation", "regular", "tooltip", "URL", "href", "id", "class", "image", "imagescale", "newrank", "ordering", "minlen", "len", "pos", "K"],
+    tokenizer: {
+      root: [
+        [/\/\/.*$/, "comment"], [/^\s*#.*$/, "comment"], [/\/\*/, "comment", "@comment"],
+        [/"/, "string", "@string"],
+        [/</, "string.html", "@html"],
+        [/-[->]/, "operator"],
+        [/[a-zA-Z_\u0080-\uffff][\w\u0080-\uffff]*(?=\s*=)/, { cases: { "@attrs": "attribute.name", "@default": "attribute.name" } }],
+        [/[a-zA-Z_\u0080-\uffff][\w\u0080-\uffff]*/, { cases: { "@keywords": "keyword", "@default": "identifier" } }],
+        [/-?(\.\d+|\d+(\.\d*)?)/, "number"],
+        [/[{}[\]]/, "@brackets"], [/[=;,:]/, "delimiter"],
+      ],
+      comment: [[/\*\//, "comment", "@pop"], [/./, "comment"]],
+      string: [[/[^"\\]+/, "string"], [/\\./, "string.escape"], [/"/, "string", "@pop"]],
+      html: [[/</, "string.html", "@push"], [/>/, "string.html", "@pop"], [/[^<>]+/, "string.html"]],
+    },
+  });
+  L.setLanguageConfiguration("dot", { comments: { lineComment: "//", blockComment: ["/*", "*/"] }, brackets: [["{", "}"], ["[", "]"]], autoClosingPairs: [{ open: "{", close: "}" }, { open: "[", close: "]" }, { open: '"', close: '"' }], surroundingPairs: [{ open: "{", close: "}" }, { open: "[", close: "]" }, { open: '"', close: '"' }] });
   // GLSL: C-like with vector and matrix types, qualifiers, built-in functions and variables
   if (!L.getLanguages().some((l) => l.id === "glsl")) L.register({ id: "glsl", extensions: [".glsl", ".frag", ".vert"], aliases: ["GLSL"] });
   L.setMonarchTokensProvider("glsl", {

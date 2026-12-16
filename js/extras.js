@@ -691,6 +691,24 @@ export function createExtras(A) {
           }
         } catch (e) { dias.forEach((el) => { el.title = e.message; delete el.dataset.busy; }); }
       }
+      const dots = [...document.querySelectorAll(".dx-dot:not([data-done]):not([data-busy])")];
+      if (dots.length && LIBS.viz) {
+        dots.forEach((el) => (el.dataset.busy = 1));
+        try {
+          await load(LIBS.viz);
+          window.__dxViz = window.__dxViz || await Viz.instance();
+          for (const el of dots) {
+            const src = el.textContent, key = "dot:" + src;
+            let out = svgs.get(key);
+            if (!out) {
+              const r = window.__dxViz.render(src, { format: "svg" });
+              out = r.status === "success" ? { svg: r.output.replace(/^[\\s\\S]*?(?=<svg)/, "") } : { error: "Diagram error: " + (r.errors || []).filter((x) => x.level !== "warning").map((x) => x.message).join("\\n") };
+              svgs.set(key, out);
+            }
+            if (out.error) fail(el, out.error); else { el.innerHTML = out.svg; el.dataset.done = 1; }
+          }
+        } catch (e) { dots.forEach((el) => { el.title = e.message; delete el.dataset.busy; }); }
+      }
     }
     addEventListener("DOMContentLoaded", enhance);
     addEventListener("message", (e) => {
@@ -743,7 +761,7 @@ export function createExtras(A) {
   }
   async function markdownPage(text, path) {
     const tokenCss = [...document.querySelectorAll("style.monaco-colors")].map((s) => s.textContent).join("\n").replace(/<\/style/gi, "");
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_self"><style>${markdownCss(mdColors())}\n${tokenCss}</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid }, mdColors().type)}<\/script></head><body><main id="md">${await markdownBody(text, path)}</main></body></html>`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_self"><style>${markdownCss(mdColors())}\n${tokenCss}</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid, viz: A.cfg.libs.viz }, mdColors().type)}<\/script></head><body><main id="md">${await markdownBody(text, path)}</main></body></html>`;
   }
   /** A slide deck: one section per slide, with keyboard navigation and an overview grid (slides.js). */
   async function markdownDeck(slides, path, { light = false, start = 0, title = "Slides", inApp = false } = {}) {
@@ -777,7 +795,7 @@ body.overview .slide-in { overflow: hidden; pointer-events: none; }
 body.overview #bar, body.overview #num, body.overview #help { display: none; }
 @media print { html, body { height: auto; overflow: visible; } #deck { position: static; } .slide { position: relative; opacity: 1; visibility: visible; transform: none; height: 100vh; break-after: page; } #bar, #num, #help { display: none; } }
 @media (prefers-reduced-motion: reduce) { .slide, .slide.on, #bar { transition: none; } }
-</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid }, c.type)}<\/script></head><body>
+</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid, viz: A.cfg.libs.viz }, c.type)}<\/script></head><body>
 <div id="deck">${bodies.map((b, i) => `<section class="slide${/^\s*<h[12][^>]*>[\s\S]*?<\/h[12]>\s*(<p[^>]*>[\s\S]*?<\/p>\s*)?$/.test(b) ? " title" : ""}" data-i="${i}"><div class="slide-in">${b}</div></section>`).join("")}</div>
 <div id="bar"></div><div id="num"></div><div id="help">Arrows or Space to move · O overview · F full screen${inApp ? " · Esc close" : ""}</div>
 <script>(() => {
@@ -814,7 +832,7 @@ body.overview #bar, body.overview #num, body.overview #help { display: none; }
   document.getElementById("deck").addEventListener("click", (e) => {
     const s = e.target.closest(".slide");
     if (isOver()) { if (s) { show(+s.dataset.i); overview(false); } return; }
-    if (e.target.closest("a, button, input, summary, pre, .mermaid")) return;
+    if (e.target.closest("a, button, input, summary, pre, .mermaid, .dx-dot")) return;
     show(cur + (e.clientX < innerWidth / 4 ? -1 : 1));
   });
   let tx = null;
@@ -827,7 +845,7 @@ body.overview #bar, body.overview #num, body.overview #help { display: none; }
   async function markdownExport(text, path) {
     const light = { type: "light", bg: "#ffffff", fg: "#1f2328", muted: "#59636e", border: "#d1d9e0", accent: "#0969da", code: "#f6f8fa" };
     const title = (text.match(/^#\s+(.+)$/m)?.[1] || path.split("/").pop()).replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${markdownCss(light)}\n@media print { body { margin: 0; } main { max-width: none; } pre, table, img { break-inside: avoid; } }</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid }, "light")}<\/script></head><body><main id="md">${await markdownBody(text, path)}</main></body></html>`;
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${markdownCss(light)}\n@media print { body { margin: 0; } main { max-width: none; } pre, table, img { break-inside: avoid; } }</style><script>${MD_SCRIPT({ katex: A.cfg.libs.katex, mermaid: A.cfg.libs.mermaid, viz: A.cfg.libs.viz }, "light")}<\/script></head><body><main id="md">${await markdownBody(text, path)}</main></body></html>`;
   }
   const mdOpen = () => { const p = A.currentPath?.(); return p && isMarkdown(p) ? p : null; };
   async function exportMarkdownHtml() {
