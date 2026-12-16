@@ -64,6 +64,7 @@ kbd {
 .btn.sm { height: 22px; font-size: 12px; }
 .btn.icon.sm { width: 22px; border-color: transparent; background: transparent; }
 .btn.icon.sm:hover { background: var(--bg-hover); }
+.btn.icon.sm.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .btn.wide { width: 100%; justify-content: center; }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); } /* keep the accent on hover (the plain hover colour above would win) */

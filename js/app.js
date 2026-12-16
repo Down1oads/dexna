@@ -65,6 +65,8 @@ import { EXAMPLES, BLANK } from "./examples.js";
 import { GAMES } from "./games.js";
 import { isLoveSource, isLoveAsset, lovePage } from "./love.js";
 import { runLogo, logoPage } from "./logo.js";
+import { assemble as assemble6502, machinePage } from "./m6502.js";
+import { inkPage, parseInkErrors } from "./inkstory.js";
 import { createZip, readZip } from "./zip.js";
 
 /* =====================================================================
@@ -810,16 +812,16 @@ function openLocation(file, line) {
  * ===================================================================== */
 const LANGS = { http: "http", rest: "http", ipynb: "json", py: "python", pyi: "python", json: "json", md: "markdown", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", html: "html", css: "css", bat: "bat", cmd: "bat", bf: "brainfuck", ps1: "powershell", psm1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo",
   yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini", cfg: "ini", sql: "sql", sh: "shell", xml: "xml", csv: "plaintext", txt: "plaintext",
-  awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge",
+  awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge", jq: "jq", s65: "asm6502", a65: "asm6502", 6502: "asm6502",
   // editing only (no runner): colors, brackets and comments from Monaco
   jsx: "javascript", tsx: "typescript", cjs: "javascript", cts: "typescript", mts: "typescript", vue: "html", svelte: "html", scss: "scss", sass: "scss", less: "less",
-  graphql: "graphql", gql: "graphql", dockerfile: "dockerfile", mk: "makefile", proto: "protobuf", tf: "hcl", tfvars: "hcl", hcl: "hcl", sol: "solidity",
-  wgsl: "wgsl", glsl: "cpp", vert: "cpp", frag: "cpp", hlsl: "cpp", coffee: "coffee", hbs: "handlebars", handlebars: "handlebars", twig: "twig", pug: "pug", liquid: "liquid",
+  graphql: "graphql", gql: "graphql", dockerfile: "dockerfile", mk: "makefile", proto: "proto", tf: "hcl", tfvars: "hcl", hcl: "hcl", sol: "sol",
+  wgsl: "wgsl", glsl: "cpp", vert: "cpp", frag: "cpp", hlsl: "cpp", coffee: "coffeescript", litcoffee: "coffeescript", ink: "ink", hbs: "handlebars", handlebars: "handlebars", twig: "twig", pug: "pug", liquid: "liquid",
   mdx: "mdx", rst: "restructuredtext", sv: "systemverilog", svh: "systemverilog", v: "systemverilog", qs: "qsharp", bicep: "bicep", cypher: "cypher", rq: "sparql", sparql: "sparql",
   cshtml: "razor", razor: "razor", gradle: "kotlin", mips: "mips", s: "mips", gitignore: "ini", env: "ini", editorconfig: "ini", tex: "plaintext", nix: "plaintext" };
 // Languages Dexna can run. Python uses the main kernel; the rest run in a throwaway runner worker.
-const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo", awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge" };
-const RUN_LANG_NAME = { awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", prolog: "Prolog", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
+const RUN_LANG = { py: "python", js: "javascript", mjs: "javascript", ts: "typescript", lua: "lua", sql: "sql", html: "web", htm: "web", bat: "batch", cmd: "batch", bf: "brainfuck", ps1: "powershell", scm: "scheme", ss: "scheme", fth: "forth", "4th": "forth", forth: "forth", pro: "prolog", prolog: "prolog", logo: "logo", lg: "logo", awk: "awk", tcl: "tcl", bc: "bc", bf93: "befunge", b93: "befunge", befunge: "befunge", jq: "jq", s65: "asm6502", a65: "asm6502", 6502: "asm6502", coffee: "coffee", litcoffee: "coffee", ink: "ink" };
+const RUN_LANG_NAME = { ink: "Ink", coffee: "CoffeeScript", jq: "jq", asm6502: "6502 Assembly", awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", batch: "Batch", brainfuck: "Brainfuck", powershell: "PowerShell", scheme: "Scheme", forth: "Forth", prolog: "Prolog", gwbasic: "BASIC", logo: "Logo", python: "Python", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", web: "Web page" };
 // Compiled languages run on a public online compiler (see js/online.js).
 for (const l of ONLINE_LANGS) { RUN_LANG_NAME[l.id] = l.name; for (const e of l.ext) { RUN_LANG[e] = l.id; if (!LANGS[e] || e === "sh") LANGS[e] = l.monaco; } }
 Object.assign(LANGS, { h: "c", hpp: "cpp", kts: "kotlin", htm: "html", f95: "fortran" });
@@ -1798,6 +1800,10 @@ const LANG_STARTS = [
   { id: "awk", name: "AWK", ext: "awk", desc: "Pattern and action: pick lines and columns out of text files and add them up." },
   { id: "tcl", name: "Tcl", ext: "tcl", desc: "Everything is a string: commands, lists, dicts and procs." },
   { id: "bc", name: "bc (big numbers)", ext: "bc", desc: "A calculator language with numbers of any size and as many decimals as you like." },
+  { id: "asm6502", name: "6502 Assembly", ext: "s65", desc: "Machine code for the chip in classic home computers, on an emulated machine with a 32×32 pixel screen." },
+  { id: "ink", name: "Ink (interactive stories)", ext: "ink", desc: "Write branching stories with choices, knots and variables, and play them beside the editor." },
+  { id: "coffee", name: "CoffeeScript", ext: "coffee", desc: "JavaScript with less punctuation: indentation, -> functions and comprehensions." },
+  { id: "jq", name: "jq (JSON queries)", ext: "jq", desc: "Slice, filter and reshape JSON with small pipelines of filters." },
   { id: "befunge", name: "Befunge", ext: "bf93", desc: "A puzzle language on a 2D grid: arrows steer the program around." },
   { id: "batch", name: "Batch", ext: "bat", desc: "Windows .bat scripts: echo, set, if, for, goto, call." },
   { id: "brainfuck", name: "Brainfuck", ext: "bf", desc: "Eight commands and a tape of cells. A puzzle language." },
@@ -2038,7 +2044,7 @@ async function openFile(key, { line, col = 1, focus = true, selectLen = 0 } = {}
   scheduleOutline();
 }
 
-const LANG_NAMES = { awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", carbon: "Carbon", hylo: "Hylo", hook: "Hook", cmake: "CMake", llvm: "LLVM IR", makefile: "Makefile", dockerfile: "Dockerfile", graphql: "GraphQL", scss: "SCSS", less: "Less", protobuf: "Protocol Buffers", hcl: "HCL (Terraform)", solidity: "Solidity", wgsl: "WGSL", coffee: "CoffeeScript", handlebars: "Handlebars", twig: "Twig", pug: "Pug", liquid: "Liquid", mdx: "MDX", restructuredtext: "reStructuredText", systemverilog: "SystemVerilog", qsharp: "Q#", bicep: "Bicep", cypher: "Cypher", sparql: "SPARQL", razor: "Razor", mips: "MIPS Assembly", logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
+const LANG_NAMES = { ink: "Ink", asm6502: "6502 Assembly", jq: "jq", awk: "AWK", tcl: "Tcl", bc: "bc", befunge: "Befunge", carbon: "Carbon", hylo: "Hylo", hook: "Hook", cmake: "CMake", llvm: "LLVM IR", makefile: "Makefile", dockerfile: "Dockerfile", graphql: "GraphQL", scss: "SCSS", less: "Less", protobuf: "Protocol Buffers", proto: "Protocol Buffers", hcl: "HCL (Terraform)", solidity: "Solidity", sol: "Solidity", wgsl: "WGSL", coffee: "CoffeeScript", coffeescript: "CoffeeScript", handlebars: "Handlebars", twig: "Twig", pug: "Pug", liquid: "Liquid", mdx: "MDX", restructuredtext: "reStructuredText", systemverilog: "SystemVerilog", qsharp: "Q#", bicep: "Bicep", cypher: "Cypher", sparql: "SPARQL", razor: "Razor", mips: "MIPS Assembly", logo: "Logo", gwbasic: "BASIC", scheme: "Scheme", forth: "Forth", powershell: "PowerShell", bat: "Batch", brainfuck: "Brainfuck", python: "Python", plaintext: "Plain Text", javascript: "JavaScript", typescript: "TypeScript", lua: "Lua", sql: "SQL", json: "JSON", markdown: "Markdown", html: "HTML", css: "CSS", yaml: "YAML", csharp: "C#", java: "Java", c: "C", cpp: "C++", go: "Go", rust: "Rust", kotlin: "Kotlin", php: "PHP", ruby: "Ruby", swift: "Swift", perl: "Perl", dart: "Dart", scala: "Scala", r: "R", shell: "Shell", elixir: "Elixir", pascal: "Pascal", clojure: "Clojure", fsharp: "F#", vb: "Visual Basic", "objective-c": "Objective-C", xml: "XML", ini: "INI", powershell: "PowerShell", haskell: "Haskell", julia: "Julia", zig: "Zig", nim: "Nim", ocaml: "OCaml", fortran: "Fortran", octave: "Octave", erlang: "Erlang", groovy: "Groovy", dlang: "D", cobol: "COBOL", nasm: "Assembly", prolog: "Prolog", commonlisp: "Common Lisp", crystal: "Crystal", ada: "Ada", odin: "Odin", raku: "Raku", vala: "Vala", mojo: "Mojo", modula2: "Modula-2", freebasic: "BASIC" };
 const langName = (id) => LANG_NAMES[id] || MODES[id]?.name || (id ? id[0].toUpperCase() + id.slice(1) : "");
 
 const extTabs = [];
@@ -2814,6 +2820,8 @@ async function runFile({ debug = false, stopOnEntry = false, path, mode = "run",
     if (lang === "web") return runWeb(path);
     if (lang === "lua") { const game = loveEntry(path); if (game) return runLove(game); }
     if (lang === "logo") return runLogoFile(path);
+    if (lang === "asm6502") return run6502File(path);
+    if (lang === "ink") return runInkFile(path);
     if (isOnline(lang)) return runOnlineFile(path, ONLINE_BY_ID[lang]);
     return runOther(path, lang);
   }
@@ -3031,6 +3039,17 @@ function decodeSourceMap(mappings) {
   return lines;
 }
 
+/** Load a classic script that sets a global (with the editor's AMD loader hidden from it). */
+const loadedGlobals = new Map();
+function loadGlobalScript(url, name) {
+  if (window[name]) return Promise.resolve();
+  if (!loadedGlobals.has(url)) {
+    loadedGlobals.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.text(); })
+      .then((code) => { new Function("define", "exports", "module", "require", code).call(window); })
+      .catch((e) => { loadedGlobals.delete(url); throw new Error(`Could not load ${name} (${e.message}). It is downloaded the first time it is used.`); }));
+  }
+  return loadedGlobals.get(url);
+}
 async function emitTypeScript() {
   const files = {};
   const maps = {};
@@ -3049,6 +3068,14 @@ async function emitTypeScript() {
       const map = res.outputFiles.find((f) => f.name.endsWith(".js.map"));
       if (map) try { maps[p] = decodeSourceMap(JSON.parse(map.text).mappings); } catch (_) {}
     } else if (ext === "js" || ext === "mjs") files[p] = models.get(p)?.getValue() ?? content;
+    else if (ext === "coffee" || ext === "litcoffee") {
+      await loadGlobalScript(cfg.libs.coffee, "CoffeeScript");
+      let res;
+      try { res = window.CoffeeScript.compile(models.get(p)?.getValue() ?? content, { bare: true, sourceMap: true, filename: p, literate: ext === "litcoffee" }); }
+      catch (e) { throw new Error(`${p}:${(e.location?.first_line ?? 0) + 1}: ${String(e.message).split("\n")[0]}`); }
+      files[p] = res.js;
+      try { maps[p] = decodeSourceMap(JSON.parse(res.v3SourceMap).mappings); } catch (_) {}
+    }
   }
   Object.defineProperty(files, "__maps", { value: maps, enumerable: false });
   return files;
@@ -3064,7 +3091,7 @@ async function runOther(path, lang) {
   setBusy(true, "run");
   let files;
   try {
-    if (lang === "typescript" || lang === "javascript") files = await emitTypeScript(); // JS may import TS files too
+    if (lang === "typescript" || lang === "javascript" || lang === "coffee") files = await emitTypeScript(); // JS may import TS and CoffeeScript files too
     else files = Object.fromEntries(Object.entries(project.files).map(([p, c]) => [p, models.get(p)?.getValue() ?? c]));
   } catch (e) {
     terminal.system(e.message, "stderr");
@@ -3206,8 +3233,71 @@ const PREVIEW_FILES = (bins, texts, types, base) => `(() => {
     }
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "srcset", "poster", "data", "style", "href"] });
 })();`;
+/** Mark every start tag of an HTML text with the line it is on (data-dx-l), for the element picker. */
+function annotateLines(src) {
+  const re = /<!--[\s\S]*?(?:-->|$)|<([a-zA-Z][\w:-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?)>/g;
+  const lower = src.toLowerCase();
+  let out = "", last = 0, line = 1, pos = 0, m;
+  while ((m = re.exec(src))) {
+    for (let k = pos; k < m.index; k++) if (src.charCodeAt(k) === 10) line++;
+    pos = m.index;
+    if (!m[1]) continue;
+    out += src.slice(last, m.index) + "<" + m[1] + ` data-dx-l="${line}"` + m[2] + ">";
+    last = re.lastIndex;
+    const name = m[1].toLowerCase();
+    if (name === "script" || name === "style" || name === "textarea" || name === "title") { const close = lower.indexOf("</" + name, re.lastIndex); re.lastIndex = close < 0 ? src.length : close; }
+  }
+  return out + src.slice(last);
+}
+/** In a previewed page: highlight elements under the pointer while picking, and report the one clicked. */
+const PAGE_PICKER = (on) => `(() => {
+  let active = false, cur = null, box, label;
+  const post = (m) => { try { parent.postMessage(Object.assign({ __dexna: 1 }, m), "*"); } catch (_) {} };
+  const target = (el) => { while (el && el.nodeType === 1 && !el.hasAttribute("data-dx-l")) el = el.parentElement; return el && el.nodeType === 1 ? el : null; };
+  const describe = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
+  const draw = () => {
+    if (!active || !cur || !cur.isConnected) { if (box) box.style.display = label.style.display = "none"; return; }
+    const r = cur.getBoundingClientRect();
+    Object.assign(box.style, { display: "block", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    label.textContent = describe(cur) + "  ·  line " + cur.getAttribute("data-dx-l") + "  ·  " + Math.round(r.width) + "×" + Math.round(r.height);
+    Object.assign(label.style, { display: "block", left: Math.max(0, r.left) + "px", top: (r.top > 22 ? r.top - 20 : r.bottom + 2) + "px" });
+  };
+  const make = () => {
+    if (box) return;
+    box = document.createElement("div"); label = document.createElement("div");
+    box.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;border:2px solid #2a62d4;background:rgba(42,98,212,.14);border-radius:2px;display:none;box-sizing:border-box";
+    label.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;font:11px/18px system-ui,sans-serif;background:#2a62d4;color:#fff;padding:0 6px;border-radius:3px;display:none;white-space:nowrap";
+    (document.body || document.documentElement).append(box, label);
+  };
+  const block = (e) => { if (!active) return; e.preventDefault(); e.stopImmediatePropagation(); };
+  addEventListener("mousemove", (e) => { if (!active) return; make(); cur = target(e.target); draw(); }, true);
+  addEventListener("scroll", () => draw(), true);
+  addEventListener("click", (e) => { if (!active) return; block(e); const el = target(e.target); if (el) post({ type: "pick", line: +el.getAttribute("data-dx-l"), tag: el.tagName.toLowerCase(), what: describe(el) }); }, true);
+  for (const t of ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "contextmenu", "touchstart"]) addEventListener(t, block, { capture: true, passive: false });
+  addEventListener("keydown", (e) => { if (active && e.key === "Escape") { block(e); post({ type: "pick", cancel: true }); } }, true);
+  const set = (on) => { active = !!on; document.documentElement.style.cursor = active ? "crosshair" : ""; if (!active) { cur = null; draw(); } };
+  addEventListener("message", (e) => { if (e.data && "__dexnaPick" in e.data) set(e.data.__dexnaPick); });
+  set(${on ? "true" : "false"});
+})();`;
+/** In a previewed page: compile TypeScript and JSX scripts with Babel, in page order, then run them. */
+const PAGE_BABEL = `(() => {
+  const go = () => {
+    for (const s of document.querySelectorAll('script[type="text/x-dexna-babel"]')) {
+      const name = s.getAttribute("data-file") || "inline.tsx", ts = /\\.(ts|tsx|mts)$/.test(name), jsx = /x$/.test(name);
+      let code;
+      try {
+        code = Babel.transform(s.textContent, { filename: name, sourceType: "module", presets: [...(ts ? [["typescript", { allExtensions: true, isTSX: jsx, onlyRemoveTypeImports: true }]] : []), ...(jsx ? [["react", { runtime: "classic" }]] : [])], retainLines: true }).code;
+      } catch (e) { console.error(name + ": " + String(e.message).split("\\n")[0]); continue; }
+      const n = document.createElement("script");
+      if (s.hasAttribute("data-module") || /^\\s*(import|export)\\b/m.test(code)) n.type = "module";
+      n.textContent = code + "\\n//# sourceURL=" + name;
+      s.replaceWith(n);
+    }
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+})();`;
 function buildPage(path) {
-  const doc = new DOMParser().parseFromString(textOf(path), "text/html");
+  const doc = new DOMParser().parseFromString(annotateLines(textOf(path)), "text/html");
   const missing = [];
   const local = (ref) => { if (!ref || isExternal(ref) || ref.startsWith("data:")) return null; const p = resolveRef(path, ref); if (project.files[p] == null) { missing.push(ref); return null; } return p; };
   // a reference to another file of the project, as "dexna-asset:<path>" (null when it is not one)
@@ -3227,9 +3317,21 @@ function buildPage(path) {
     const p = local(sc.getAttribute("src")); if (!p) continue;
     const n = doc.createElement("script");
     for (const at of sc.attributes) if (at.name !== "src") n.setAttribute(at.name, at.value);
-    n.textContent = textOf(p).replace(/<\/script/gi, "<\\/script") + `\n//# sourceURL=${p}`;
+    const ext = p.split(".").pop().toLowerCase();
+    if (ext === "coffee" || ext === "litcoffee") { n.setAttribute("type", ext === "litcoffee" ? "text/literate-coffeescript" : "text/coffeescript"); n.textContent = textOf(p).replace(/<\/script/gi, "<\\/script"); }
+    else if (/^(ts|tsx|jsx|mts)$/.test(ext)) { if ((sc.getAttribute("type") || "").toLowerCase() === "module") n.setAttribute("data-module", ""); n.setAttribute("type", "text/x-dexna-babel"); n.setAttribute("data-file", p); n.textContent = textOf(p).replace(/<\/script/gi, "<\\/script"); }
+    else n.textContent = textOf(p).replace(/<\/script/gi, "<\\/script") + `\n//# sourceURL=${p}`;
     sc.replaceWith(n);
   }
+  for (const sc of doc.querySelectorAll('script[type="text/babel"], script[type="text/jsx"], script[type="text/typescript"], script[type="text/tsx"], script[lang="ts"], script[lang="tsx"]')) {
+    const t = (sc.getAttribute("type") || "").toLowerCase(), lang = (sc.getAttribute("lang") || "").toLowerCase();
+    if (t === "module") sc.setAttribute("data-module", "");
+    sc.setAttribute("data-file", sc.getAttribute("data-file") || `${path} (inline ${lang === "ts" || t === "text/typescript" ? "TypeScript" : lang === "tsx" || t === "text/tsx" ? "TSX" : "JSX"}).${lang === "ts" || t === "text/typescript" ? "ts" : lang === "tsx" || t === "text/tsx" ? "tsx" : "jsx"}`);
+    sc.setAttribute("type", "text/x-dexna-babel");
+  }
+  const compilers = [];
+  if (doc.querySelector('script[type="text/coffeescript"], script[type="text/literate-coffeescript"]')) compilers.push(`<script src="${cfg.libs.coffee}"><\/script>`);
+  if (doc.querySelector('script[type="text/x-dexna-babel"]')) compilers.push(`<script src="${cfg.libs.babel}"><\/script>`, `<script>${PAGE_BABEL}<\/script>`);
   // images, media, icons and the like: point them at the project's files
   for (const el of doc.querySelectorAll("[src], [poster], object[data], link[href]:not([rel~=stylesheet])")) {
     for (const at of el.tagName === "LINK" ? ["href"] : el.tagName === "OBJECT" ? ["data"] : ["src", "poster"]) {
@@ -3248,8 +3350,9 @@ function buildPage(path) {
     if (p === path || t.length > 2_000_000 || (textBudget -= t.length) < 0) continue;
     texts[p] = t; const m = mimeOf(p); types[p] = m === "application/octet-stream" ? (/\.css$/i.test(p) ? "text/css" : /\.m?js$/i.test(p) ? "text/javascript" : /\.html?$/i.test(p) ? "text/html" : "text/plain") : m;
   }
-  bridge.textContent = PREVIEW_BRIDGE(store) + "\n" + PREVIEW_FILES(bins, texts, types, path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "");
+  bridge.textContent = PREVIEW_BRIDGE(store) + "\n" + PREVIEW_FILES(bins, texts, types, path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "") + "\n" + PAGE_PICKER(web.picking);
   (doc.head || doc.documentElement).prepend(bridge);
+  if (compilers.length) bridge.insertAdjacentHTML("afterend", compilers.join(""));
   return { html: "<!DOCTYPE html>\n" + doc.documentElement.outerHTML, missing };
 }
 function setPreviewWidth(px) {
@@ -3261,13 +3364,13 @@ function showPreview(on) {
   if (on) power?.closeSplit({ remember: false });
   $("#preview").classList.toggle("hidden", !on);
   $("#editor-wrap").classList.toggle("with-preview", on);
-  if (!on) { web.path = null; web.mdLoaded = null; $("#preview-frame").srcdoc = ""; updateBreadcrumbs(); }
+  if (!on) { web.path = null; web.mdLoaded = null; web.picking = false; $("#preview-pick")?.classList.remove("active"); $("#preview-frame").srcdoc = ""; updateBreadcrumbs(); }
 }
 function refreshPreview({ announce = false, full = false } = {}) {
   if (!web.path || project.files[web.path] == null) return showPreview(false);
   if (web.logo) {
     web.mdLoaded = null;
-    $("#preview-title").textContent = "Logo: " + web.path;
+    $("#preview-title").textContent = (web.staticTitle || "Logo: ") + web.path;
     web.html = web.logo;
     $("#preview-frame").srcdoc = web.html;
     return;
@@ -3352,11 +3455,77 @@ function runLogoFile(path) {
   if (res.error) terminal.write(`Error: ${res.error}\n`, "stderr");
   const steps = res.ops.filter((o) => o.t === "l").length;
   terminal.system(res.error ? "Stopped at the error. What was drawn so far is in the preview." : `Drew ${steps} line${steps === 1 ? "" : "s"}.`, "sys");
-  web.love = false; web.logo = logoPage({ ops: res.ops, bg: res.bg, title: path }); web.path = path;
+  web.love = false; web.logo = logoPage({ ops: res.ops, bg: res.bg, title: path }); web.staticTitle = "Logo: "; web.path = path;
   setPreviewWidth();
   showPreview(true);
   refreshPreview({ announce: true });
   $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(path)}</span>`;
+}
+/** Assemble a 6502 program and run it on the emulated machine in the preview. */
+function run6502File(path) {
+  showPanel("terminal");
+  if (settings.clearOnRun) terminal.clear();
+  clearRuntimeError(path);
+  terminal.separator(`Assembling ${path} (6502) at ${new Date().toLocaleTimeString()}`);
+  const src = textOf(path);
+  const res = assemble6502(src);
+  if (res.errors.length) {
+    for (const e of res.errors.slice(0, 20)) terminal.write(`${path}:${e.line}: ${e.message}\n`, "stderr");
+    const model = models.get(path);
+    if (model) {
+      monaco.editor.setModelMarkers(model, "runtime", res.errors.slice(0, 100).map((e) => ({ startLineNumber: e.line, endLineNumber: e.line, startColumn: model.getLineFirstNonWhitespaceColumn(e.line) || 1, endColumn: model.getLineMaxColumn(e.line), message: e.message, severity: monaco.MarkerSeverity.Error, source: "6502" })));
+      runtimeDecos.set(path, model.deltaDecorations(runtimeDecos.get(path) || [], [{ range: new monaco.Range(res.errors[0].line, 1, res.errors[0].line, 1), options: { isWholeLine: true, className: "dx-error-line" } }]));
+      if (project.active === path) editor.revealLineInCenterIfOutsideViewport(res.errors[0].line);
+    }
+    terminal.system(`${res.errors.length} error${res.errors.length === 1 ? "" : "s"}; nothing was run.`, "sys");
+    return;
+  }
+  const hex4 = (n) => "$" + n.toString(16).toUpperCase().padStart(4, "0");
+  terminal.system(`Assembled ${res.size} byte${res.size === 1 ? "" : "s"}, starting at ${hex4(res.start)}. Click the screen to type; output written to $F001 shows here too.`, "sys");
+  web.love = false; web.logo = machinePage({ result: res, source: src, title: path }); web.staticTitle = "6502: "; web.path = path;
+  setPreviewWidth();
+  showPreview(true);
+  refreshPreview({ announce: true });
+  $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(path)}</span>`;
+}
+/** Play an ink story in the preview (from the file that INCLUDEs this one, when there is one). */
+function runInkFile(path) {
+  const inks = Object.keys(project.files).filter((p) => /\.ink$/i.test(p));
+  const includes = (p, q) => new RegExp("^\\s*INCLUDE\\s+" + q.split("/").pop().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "m").test(textOf(p));
+  const entry = inks.find((p) => p !== path && includes(p, path)) || path;
+  showPanel("terminal");
+  if (settings.clearOnRun) terminal.clear();
+  clearRuntimeError();
+  terminal.separator(`Playing ${entry} (Ink) at ${new Date().toLocaleTimeString()}`);
+  const files = {};
+  for (const p of inks) { files[p] = textOf(p); const short = p.split("/").pop(); if (!(short in files)) files[short] = files[p]; }
+  web.inkEntry = entry;
+  web.love = false; web.logo = inkPage({ files, entry, inkjs: cfg.libs.inkjs, title: entry }); web.staticTitle = "Story: "; web.path = entry;
+  setPreviewWidth();
+  showPreview(true);
+  refreshPreview({ announce: true });
+  $("#sb-run").innerHTML = `${iconSvg("check")}<span>${esc(entry)}</span>`;
+}
+/** Compile errors from a story page: list them in the terminal and mark their lines. */
+function showInkProblems(raw) {
+  const list = parseInkErrors(raw || [], web.inkEntry || web.path);
+  clearRuntimeError();
+  if (!list.length) { terminal.system("The story compiled. Pick choices in the preview.", "sys"); return; }
+  const byFile = new Map();
+  for (const e of list) {
+    terminal.write(`${e.file}${e.line ? ":" + e.line : ""}: ${e.warning ? "warning: " : ""}${e.message}\n`, e.warning ? "stdout" : "stderr");
+    const p = project.files[e.file] != null ? e.file : Object.keys(project.files).find((q) => q.split("/").pop() === e.file);
+    if (p && e.line) { if (!byFile.has(p)) byFile.set(p, []); byFile.get(p).push(e); }
+  }
+  for (const [p, errs] of byFile) {
+    const model = models.get(p);
+    if (!model) continue;
+    monaco.editor.setModelMarkers(model, "runtime", errs.map((e) => ({ startLineNumber: e.line, endLineNumber: e.line, startColumn: model.getLineFirstNonWhitespaceColumn(e.line) || 1, endColumn: model.getLineMaxColumn(e.line), message: e.message, severity: e.warning ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error, source: "ink" })));
+    const hard = errs.filter((e) => !e.warning);
+    if (hard.length) runtimeDecos.set(p, model.deltaDecorations(runtimeDecos.get(p) || [], hard.map((e) => ({ range: new monaco.Range(e.line, 1, e.line, 1), options: { isWholeLine: true, className: "dx-error-line" } }))));
+  }
+  const n = list.filter((e) => !e.warning).length;
+  terminal.system(n ? `${n} error${n === 1 ? "" : "s"}: the story can't be played until ${n === 1 ? "it is" : "they are"} fixed.` : "The story compiled with warnings.", n ? "stderr" : "sys");
 }
 function runWeb(path) {
   web.love = false; web.logo = null;
@@ -3375,7 +3544,35 @@ function schedulePreview() {
   clearTimeout(web.timer);
   web.timer = setTimeout(() => refreshPreview(), 450);
 }
+/** Is the preview showing an HTML page of the project (where elements can be picked)? */
+const previewIsPage = () => !!web.path && !web.love && !web.logo && /\.html?$/i.test(web.path) && !$("#preview").classList.contains("hidden");
+function setPickMode(on) {
+  if (on && !previewIsPage()) {
+    const p = currentPath();
+    if (p && /\.html?$/i.test(p)) { web.picking = true; runWeb(p); }
+    else return toast("Open an HTML page in the preview first (Run an .html file), then pick an element.", "info", 5000);
+  }
+  web.picking = !!on;
+  $("#preview-pick")?.classList.toggle("active", web.picking);
+  postToPreview({ __dexnaPick: web.picking ? 1 : 0 });
+  if (on) terminal.system("Click an element in the preview to find it in the HTML. Esc cancels.", "sys");
+}
+async function revealPicked(path, line, tag) {
+  await openFile(path);
+  const model = editor.getModel();
+  if (!model || line > model.getLineCount()) return;
+  const text = model.getLineContent(line);
+  const at = text.toLowerCase().indexOf("<" + String(tag || "").toLowerCase());
+  const start = at < 0 ? model.getLineFirstNonWhitespaceColumn(line) || 1 : at + 1;
+  const close = at < 0 ? -1 : text.indexOf(">", at);
+  const end = close < 0 ? model.getLineMaxColumn(line) : close + 2;
+  const range = new monaco.Range(line, start, line, end);
+  editor.setSelection(range);
+  editor.revealRangeInCenterIfOutsideViewport(range);
+  editor.focus();
+}
 function setupPreview() {
+  $("#preview-pick").onclick = () => setPickMode(!web.picking);
   $("#preview-reload").onclick = () => refreshPreview({ announce: true });
   $("#preview-close").onclick = () => showPreview(false);
   $("#preview-open").onclick = () => { if (!web.html) return; const url = URL.createObjectURL(new Blob([web.html], { type: "text/html" })); window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000); };
@@ -3388,6 +3585,11 @@ function setupPreview() {
       else terminal.system(`The page links to ${m.href}, which is not a page in this project.`, "stderr");
     } else if (m.type === "title") {
       if (web.love) $("#preview-title").textContent = "Game: " + m.text;
+    } else if (m.type === "pick") {
+      setPickMode(false);
+      if (!m.cancel && m.line && web.path) revealPicked(web.path, m.line, m.tag);
+    } else if (m.type === "ink-problems") {
+      showInkProblems(m.errors);
     } else if (m.type === "storage") {
       try { localStorage.setItem("dexna:webstore:" + project.id, JSON.stringify(m.items || {})); } catch (_) {}
     } else terminal.write(String(m.text) + "\n", m.type === "error" || m.type === "warn" ? "stderr" : "stdout");
@@ -3454,7 +3656,7 @@ const FENCE_LANG = {
 };
 const SHELL_FENCE = /^(bash|sh|shell|zsh|console|terminal|cmd|bat|powershell|ps1|text|txt|plaintext|output)$/i;
 /** The file extension to run a Markdown code block with, from its fence (```python, ```rs, ```c#...); null if Dexna can't run it. */
-const FENCE_ALIAS = { "c#": "cs", "f#": "fs", shell: "sh", bash: "sh", sh: "sh", powershell: "ps1", pwsh: "ps1", batch: "bat", bat: "bat", cmd: "bat", scheme: "scm", prolog: "pro", brainfuck: "bf", forth: "fth", befunge: "bf93", tcl: "tcl", awk: "awk", bc: "bc", logo: "logo", basic: "bas", qbasic: "bas", objc: "m", "objective-c": "m", ocaml: "ml", haskell: "hs", elixir: "ex", erlang: "erl", lisp: "lisp", "common-lisp": "lisp", clojure: "clj", cuda: "cu", carbon: "carbon", llvm: "ll", cmake: "cmake", asm: "asm", nasm: "asm", fortran: "f90" };
+const FENCE_ALIAS = { "c#": "cs", "f#": "fs", shell: "sh", bash: "sh", sh: "sh", powershell: "ps1", pwsh: "ps1", batch: "bat", bat: "bat", cmd: "bat", scheme: "scm", prolog: "pro", brainfuck: "bf", forth: "fth", befunge: "bf93", tcl: "tcl", awk: "awk", jq: "jq", coffee: "coffee", coffeescript: "coffee", ink: "ink", 6502: "s65", asm6502: "s65", bc: "bc", logo: "logo", basic: "bas", qbasic: "bas", objc: "m", "objective-c": "m", ocaml: "ml", haskell: "hs", elixir: "ex", erlang: "erl", lisp: "lisp", "common-lisp": "lisp", clojure: "clj", cuda: "cu", carbon: "carbon", llvm: "ll", cmake: "cmake", asm: "asm", nasm: "asm", fortran: "f90" };
 function extForFence(fence) {
   const f = (fence || "").toLowerCase();
   if (!f || /^(console|terminal|text|txt|plaintext|output|json|yaml|yml|xml|diff|md|markdown|css|zsh|toml|ini|csv)$/.test(f)) return null;
@@ -5025,6 +5227,7 @@ const COMMANDS = [
   { id: "values-clear", label: "Clear Inline Values", cat: "Run", run: () => clearInlineValues() },
   { id: "md-toc", label: "Markdown: Insert or Update Table of Contents", cat: "Text", run: insertToc },
   { id: "preview-size", label: "Preview: Change Size (Phone, Tablet, Laptop)…", cat: "View", run: choosePreviewSize },
+  { id: "preview-pick", label: "Preview: Pick an Element to Find in the HTML", cat: "View", run: () => setPickMode(!web.picking) },
   { id: "req-write", label: "Python: Write requirements.txt", cat: "Run", run: async () => {
     const pkgs = [...new Set(project.packages || [])];
     if (!pkgs.length) return toast("This project has no Python packages yet: install some in the Packages view, or import them in your code and run it", "info", 6000);
@@ -5410,6 +5613,10 @@ const GUIDE = [
   { id: "awk", name: "AWK", where: "device", notes: ["A built-in AWK (POSIX, with the common gawk extras): patterns and actions, BEGIN/END, ranges, fields ($1, NF), FS/OFS/RS, associative arrays, functions, printf, getline, split, sub/gsub/gensub, match, asort", "Name the input files in a comment: # input: data.txt (more than one is fine). Without it, a program that reads input asks for lines in the terminal; an empty line ends them", "print > \"file\" shows what would be written at the end; system() and pipes to commands are not available"] },
   { id: "tcl", name: "Tcl", where: "device", notes: ["A built-in Tcl 8.6: set, expr (with big integers), if/while/for/foreach/lmap, proc with defaults and args, upvar/uplevel/global, lists, dicts, arrays, string, format/scan, regexp/regsub, switch, catch/try/throw, apply", "gets stdin reads a line from the terminal; source loads another .tcl file of the project", "No Tk, sockets, files on disk, namespaces or TclOO"] },
   { id: "bc", name: "bc", where: "device", notes: ["Arbitrary precision: integers of any size, and scale sets the digits after the point (it starts at 0, or 20 when the first line mentions -l)", "Variables, arrays, define with auto, if/while/for, ibase/obase, print and strings", "The math library is always there: s(x), c(x), a(x), l(x), e(x) and sqrt(x)"] },
+  { id: "asm6502", name: "6502 Assembly", where: "device", notes: ["A two-pass assembler and an emulated 6502 that runs in the preview: Run, Pause, Step and Reset, the registers and flags, the current source line and a memory viewer", "The screen is 32×32 pixels at $0200-$05FF (one byte per pixel, colors 0-15). $FE gives a random byte, $FF the last key (arrow keys are $80-$83), and a byte written to $F001 is printed", "Labels, define NAME value, NAME = value, *= / .org, .byte/dcb, .word, .asciiz, .fill and expressions with < (low byte) and > (high byte). Programs load at $0600; BRK stops"] },
+  { id: "ink", name: "Ink", where: "device", notes: ["Ink is a language for branching stories. Run a .ink file and the story plays in the preview, with Back (undo a choice), Restart and the story's variables", "INCLUDE other .ink files of the project; running an included file plays the story that includes it", "Compile errors and warnings are marked in the editor at their line. The ink compiler (inkjs) is downloaded the first time"] },
+  { id: "coffee", name: "CoffeeScript", where: "device", notes: ["CoffeeScript 2 compiles to modern JavaScript and runs like a JavaScript file: console.log goes to the terminal, prompt() asks in the terminal, and import works between .coffee, .js and .ts files", "Errors point at the CoffeeScript line. The compiler is downloaded the first time it is used", "In a web page, <script src=\"app.coffee\"> works too (and type=\"text/coffeescript\" for inline scripts)"] },
+  { id: "jq", name: "jq", where: "device", notes: ["A built-in jq (the jq 1.7 language): paths and assignment (|=, +=, del), def with closures, reduce/foreach, try/catch, label/break, regexes, @formats, dates and the standard library", "Name the JSON input files in a comment: # input: data.json. Without one, the program runs once with null as input, like jq -n", "Output options go in a comment too: # options: -r -c -s -n -j -S --tab -R. Variables: # arg: name value and # argjson: name {\"a\": 1}"] },
   { id: "befunge", name: "Befunge", where: "device", notes: ["Befunge-93 on an 80×25 grid that grows for bigger programs; p and g change and read the program as it runs", "& reads a number and ~ a character from the terminal; a runaway program can be stopped"] },
   { id: "batch", name: "Batch", where: "device", notes: ["Windows .bat and .cmd scripts run by a built-in interpreter: echo, set, set /a, set /p, if, for (also /l and /f), goto, call, shift, setlocal, pipes, redirects and more", "Your project's files are the disk: type, copy, dir, find and findstr work on them; call other .bat files", "timeout and ping waits are shortened to a few seconds"] },
   { id: "brainfuck", name: "Brainfuck", where: "device", notes: ["The eight commands on a tape of 30,000 byte cells that grows; everything else in the file is a comment", ", reads from the box that asks for input; unmatched brackets are reported with their line"] },

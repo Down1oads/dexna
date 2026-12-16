@@ -51,6 +51,51 @@ export const MODES = {
       S("input", "input files", "# input: ${0:data.txt}"),
     ],
   },
+  ink: {
+    name: "Ink",
+    keywords: "VAR CONST INCLUDE EXTERNAL LIST function return temp not and or true false DONE END",
+    builtins: "RANDOM SEED_RANDOM CHOICE_COUNT TURNS TURNS_SINCE LIST_COUNT LIST_MIN LIST_MAX LIST_ALL LIST_RANDOM INT FLOOR FLOAT POW",
+    snippets: [
+      S("knot", "knot", "=== ${1:name} ===\n${0}"),
+      S("stitch", "stitch", "= ${1:name}\n${0}"),
+      S("choice", "choice with a divert", "* [${1:Choice}] -> ${0:knot}"),
+      S("sticky", "sticky choice (+)", "+ [${1:Choice}] -> ${0:knot}"),
+      S("var", "global variable", "VAR ${1:name} = ${0:0}"),
+      S("if", "conditional text", "{${1:condition}: ${2:text}|${0:otherwise}}"),
+      S("cond", "multi-line condition", "{\n- ${1:condition}:\n\t${2}\n- else:\n\t${0}\n}"),
+      S("function", "function", "=== function ${1:name}(${2:x}) ===\n~ return ${0:x}"),
+    ],
+  },
+  asm6502: {
+    name: "6502 Assembly",
+    mode: { line: ";", strings: ['"'], labels: true, chars: true, ignoreCase: true, hexDollar: true, ident: /[A-Za-z_.@][\w.@]*/ },
+    keywords: "ora and eor adc sta lda cmp sbc asl rol lsr ror bit bpl bmi bvc bvs bcc bcs bne beq brk jsr rti rts jmp cpx cpy dec inc ldx ldy stx sty clc sec cli sei clv cld sed dex dey inx iny nop pha php pla plp tax tay tsx txa txs tya",
+    builtins: "define .org org .byte .db dcb db .word .dw dw .text .ascii .asciiz .str .fill .ds .res .align .equ equ .end a x y",
+    snippets: [
+      S("loop", "count down with X", "ldx #${1:10}\n${2:loop}:\n\t${0}\n\tdex\n\tbne ${2:loop}"),
+      S("sub", "subroutine", "${1:name}:\n\t${0}\n\trts"),
+      S("print", "print a string", "\tldx #0\n${1:print}:\tlda ${2:msg},x\n\tbeq ${3:printed}\n\tsta \\$F001\n\tinx\n\tbne ${1:print}\n${3:printed}:\n${0}"),
+      S("pixel", "plot a pixel", "\tlda #${1:1}\n\tsta \\$${2:0200}${0}"),
+      S("define", "define a name", "define ${1:name} \\$${0:10}"),
+    ],
+  },
+  jq: {
+    name: "jq",
+    mode: { line: "#", strings: ['"'], at: true, dollar: true },
+    keywords: "def if then elif else end as reduce foreach try catch label import include and or not null true false empty error break",
+    builtins: "map select length keys keys_unsorted values has in inside contains to_entries from_entries with_entries add any all flatten range floor ceil round sqrt pow log tostring tonumber tojson fromjson type sort sort_by group_by unique unique_by min max min_by max_by reverse paths leaf_paths path getpath setpath delpaths del to_entries test match capture scan split splits join sub gsub ascii_downcase ascii_upcase ltrimstr rtrimstr startswith endswith explode implode recurse env input inputs debug limit first last nth until while repeat isempty walk transpose indices index rindex splits tostream fromstream truncate_stream now mktime gmtime strftime strptime todate fromdate dateadd datesub date combinations ascii abs trim ltrim rtrim pick have_literal_numbers getpath tojson numbers strings booleans nulls arrays objects iterables scalars halt halt_error input_line_number $ENV $__loc__ @base64 @base64d @csv @tsv @json @text @html @uri @sh",
+    snippets: [
+      S("def", "function", "def ${1:name}: ${0:.};"),
+      S("reduce", "reduce", "reduce ${1:.[]} as \\$${2:x} (${3:0}; ${0:. + \\$x})"),
+      S("foreach", "foreach", "foreach ${1:.[]} as \\$${2:x} (${3:0}; ${0:. + \\$x})"),
+      S("if", "if / then / else", "if ${1:.} then ${2:.} else ${0:.} end"),
+      S("try", "try / catch", "try ${1:.} catch ${0:.}"),
+      S("select", "select", "select(${0:.})"),
+      S("map", "map", "map(${0:.})"),
+      S("input", "input files", "# input: ${0:data.json}"),
+      S("options", "output options", "# options: ${0:-r}"),
+    ],
+  },
   bc: {
     mode: { line: "#", block: ["/*", "*/"], strings: ['"'] },
     keywords: "if else while for break continue return define auto quit halt print",
@@ -616,6 +661,8 @@ function monarch(def) {
   if (m.labels) root.push([/^\s*[A-Za-z_.$][\w.$]*:/, "type.identifier"]);
   if (m.at) root.push([/@\w+/, "annotation"]);
   if (m.hash) root.push([/[#@]\w+/, "annotation"]);
+  if (m.dollar) root.push([/\$[A-Za-z_]\w*/, "variable"]);
+  if (m.hexDollar) root.push([/#/, "operator"], [/\$[0-9a-fA-F]+/, "number.hex"], [/%[01]+/, "number"]);
   root.push({ include: "@whitespace" });
   if (m.upperIsType) root.push([/[A-Z][\w']*/, { cases: { "@keywords": "keyword", "@builtins": "predefined", "@default": "type.identifier" } }]);
   if (m.upperIsVariable) root.push([/[A-Z_][\w]*/, "variable"]);
@@ -690,6 +737,28 @@ export function registerLanguageModes(monaco) {
     ] },
   });
   L.setLanguageConfiguration("forth", { comments: { lineComment: "\\" }, brackets: [["(", ")"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: '"', close: '"' }] });
+  // Ink: knots, choices, gathers, diverts, logic in braces, tags and comments
+  if (!L.getLanguages().some((l) => l.id === "ink")) L.register({ id: "ink", extensions: [".ink"], aliases: ["Ink"] });
+  L.setMonarchTokensProvider("ink", {
+    tokenizer: {
+      root: [
+        [/\/\/.*$/, "comment"], [/\/\*/, "comment", "@comment"],
+        [/^\s*={1,}\s*(function\s+)?[\w]+.*$/, "type"],
+        [/^\s*(VAR|CONST|INCLUDE|EXTERNAL|LIST)\b/, "keyword"],
+        [/^\s*~/, "keyword"],
+        [/^\s*([*+]\s*)+/, "keyword"],
+        [/^\s*(-(?!>)\s*)+/, "keyword"],
+        [/(->|<-)\s*[\w.]*/, "predefined"],
+        [/#[^#\n]*/, "annotation"],
+        [/[{}]/, "delimiter.bracket"], [/[[\]]/, "delimiter"], [/\|/, "operator"],
+        [/"[^"]*"/, "string"], [/\b\d+(\.\d+)?\b/, "number"],
+        [/\b(true|false|not|and|or|temp|return|else|mod)\b/, "keyword"],
+        [/\b(RANDOM|SEED_RANDOM|CHOICE_COUNT|TURNS|TURNS_SINCE|LIST_COUNT|LIST_MIN|LIST_MAX|LIST_ALL|LIST_RANGE|LIST_INVERT|LIST_VALUE|LIST_RANDOM|INT|FLOOR|FLOAT|POW|DONE|END)\b/, "predefined"],
+      ],
+      comment: [[/\*\//, "comment", "@pop"], [/./, "comment"]],
+    },
+  });
+  L.setLanguageConfiguration("ink", { comments: { lineComment: "//", blockComment: ["/*", "*/"] }, brackets: [["{", "}"], ["[", "]"], ["(", ")"]], autoClosingPairs: [{ open: "{", close: "}" }, { open: "[", close: "]" }, { open: "(", close: ")" }, { open: '"', close: '"' }] });
   const K = L.CompletionItemKind;
   const known = new Set(L.getLanguages().map((l) => l.id));
   for (const [id, def] of Object.entries(MODES)) {

@@ -21,6 +21,7 @@ const P = {
   zen: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
   diff: '<path d="M5 2.5v7M1.5 6h7"/><path d="M8.5 12.5h6"/><path d="M11.5 2.5v4"/>',
   camera: '<path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h1.5l1-1.5h3l1 1.5H12a1.5 1.5 0 0 1 1.5 1.5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12z"/><circle cx="8" cy="8.5" r="2.3"/>',
+  pick: '<path d="M2.5 6V3a.5.5 0 0 1 .5-.5h3M10 2.5h3a.5.5 0 0 1 .5.5v3M2.5 10v3a.5.5 0 0 0 .5.5h3"/><path d="m8 8 5.8 2.1-2.5 1-1 2.5z"/>',
   eye: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
   terminal: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 6.5 6.5 8.5l-2 2M8.5 10.5h3"/>',
   clock: '<circle cx="8" cy="8.5" r="5.5"/><path d="M8 5.5v3.2l2 1.3M6.5 1.5h3"/>',
@@ -102,7 +103,7 @@ const TYPES = {
   // languages that run on the device
   bat: ["Bt", "#4b5a68"], cmd: ["Bt", "#4b5a68"], bf: ["Bf", "#2f2f2f"], ps1: ["PS", "#1f5fa8"], psm1: ["PS", "#1f5fa8"], scm: ["Sm", "#1e4aa0"], ss: ["Sm", "#1e4aa0"],
   fth: ["Fh", "#7a3e1d"], "4th": ["Fh", "#7a3e1d"], forth: ["Fh", "#7a3e1d"], prolog: ["Pr", "#e61b23"], logo: ["Lg", "#2f8f46"], lg: ["Lg", "#2f8f46"],
-  awk: ["Aw", "#b0247f"], tcl: ["Tc", "#1d5a8a"], bc: ["bc", "#5b6f2e"], bf93: ["Be", "#7a3cd6"], b93: ["Be", "#7a3cd6"], befunge: ["Be", "#7a3cd6"],
+  awk: ["Aw", "#b0247f"], tcl: ["Tc", "#1d5a8a"], bc: ["bc", "#5b6f2e"], bf93: ["Be", "#7a3cd6"], b93: ["Be", "#7a3cd6"], befunge: ["Be", "#7a3cd6"], jq: ["jq", "#4b6a88"], ink: ["In", "#9a5a2b"], s65: ["65", "#3e7d3a"], a65: ["65", "#3e7d3a"], 6502: ["65", "#3e7d3a"],
   htm: ["<>", "#d1532c"], cxx: ["C+", "#00599c"], cjs: ["Js", "#c9a515"], cts: ["Ts", "#2f74c0"], mts: ["Ts", "#2f74c0"],
   // online
   carbon: ["Ca", "#3d3d3d"], hylo: ["Hy", "#0f6b8a"], hk: ["Hk", "#b5441a"], cu: ["Cu", "#5f9400"], cuh: ["Cu", "#5f9400"], cmake: ["Cm", "#064f8c"], ll: ["LL", "#2a6fa8"],
