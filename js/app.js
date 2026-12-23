@@ -42,6 +42,7 @@ import { createTweaks } from "./tweaks.js";
 import { createFx } from "./fx.js";
 import { createJoy } from "./joy.js";
 import { createPrefs, PROJECT_KEYS, makeMatcher, globToRegExp } from "./prefs.js";
+import { createSettings } from "./settings.js";
 import { createDevtools } from "./devtools.js";
 import { createCursesView } from "./cursesview.js";
 import { createNotebook } from "./notebook.js";
@@ -1864,10 +1865,12 @@ function syncPages() {
   updateRuntimeBadge();
 }
 function showHome(on = true) { homeOpen = on; if (on) settingsOpen = false; syncPages(); }
-function showSettings(on = true, query) {
+/** Open Settings. `to` can say where: { page }, { key } (one setting) or { query }. */
+function showSettings(on = true, to) {
   settingsOpen = on; settingsTab = on;
-  if (on) { homeOpen = false; if (query != null) settingsUI.query = query; }
+  if (on) { homeOpen = false; if (to) settingsUi?.aim(to); }
   syncPages();
+  if (on) settingsUi?.focusSearch();
 }
 function closePages() { homeOpen = false; settingsOpen = false; syncPages(); }
 function closePage(which) {
@@ -2005,7 +2008,7 @@ function changeLanguage() {
     for (const [id, name] of langs) {
       if (t && !name.toLowerCase().includes(t) && !id.includes(t)) continue;
       items.push({ label: name, desc: id === m.getLanguageId() ? "current" : "", run: () => { monaco.editor.setModelLanguage(m, id); updateCursorStatus(); $("#sb-lang").textContent = langName(id); } });
-      if (ext) items.push({ label: `${name}: always for ${ext} files`, detail: "saved as a file association (Settings > Files)", run: () => { setSetting("fileAssociations", { ...settings.fileAssociations, [ext]: id }); $("#sb-lang").textContent = langName(id); toast(`${ext} files now open as ${name}`, "ok"); } });
+      if (ext) items.push({ label: `${name}: always for ${ext} files`, detail: "saved as a file association (Settings > Files and saving)", run: () => { setSetting("fileAssociations", { ...settings.fileAssociations, [ext]: id }); $("#sb-lang").textContent = langName(id); toast(`${ext} files now open as ${name}`, "ok"); } });
     }
     return items;
   } });
@@ -4834,138 +4837,135 @@ $("#replace-all").onclick = async () => {
  * Settings
  * ===================================================================== */
 const SETTINGS_SCHEMA = [
-  { key: "theme", cat: "Appearance", label: "Color theme", desc: "Pick a look for the editor and the whole app. The sun/moon button in the top right flips between your last dark and last light theme.", type: "theme" },
-  { key: "fontSize", cat: "Appearance", label: "Font size", desc: "Editor text size in pixels. You can also zoom with Ctrl+= and Ctrl+-.", type: "number", min: 10, max: 30 },
-  { key: "fontLigatures", cat: "Appearance", label: "Font ligatures", desc: "Join characters like => and != into single symbols (JetBrains Mono).", type: "bool" },
-  { key: "minimap", cat: "Appearance", label: "Minimap", desc: "Show a small overview of the file on the right edge.", type: "bool" },
-  { key: "collabRelay", cat: "Editor", label: "Lobby server (Live)", desc: "The server that introduces browsers to each other for Live lobbies. Leave empty for the free public PeerJS server. Any PeerJS server works, like one you run yourself (wss://your.host/peerjs?key=peerjs).", type: "text" },
-  { key: "docstringStyle", cat: "Editor", label: "Docstring style", desc: "The layout Generate Docstring writes.", type: "select", options: [["google", "Google (Args:, Returns:)"], ["numpy", "NumPy (Parameters, Returns with underlines)"]] },
-  { key: "autoCheckpoint", cat: "Editor", label: "Automatic checkpoints", desc: "Save a checkpoint of the whole project after every half hour of editing (the latest ten are kept). Checkpoints let you compare with, and go back to, an earlier state.", type: "bool" },
-  { key: "collabMailbox", cat: "Editor", label: "Backup lobby service (Live)", desc: "Used when a network blocks the lobby server, often the case at school. Leave empty for the free ntfy.sh, write the address of your own ntfy server, or off to turn it off.", type: "text" },
-  { key: "collabTurn", cat: "Editor", label: "TURN server (Live, optional)", desc: "When a network blocks direct connections, Live lobbies go through the lobby server, which is slower. A TURN server of your own is faster: write its address, user name and password, like turn:turn.example.com:3478 alice secret.", type: "text" },
-  { key: "numberHover", cat: "Editor", label: "Describe numbers on hover", desc: "Hover a Unix timestamp to see the date, or a number to see it in hex, binary and octal.", type: "bool" },
-  { key: "stickyScroll", cat: "Appearance", label: "Sticky scroll", desc: "Keep the current class or function header pinned at the top while you scroll.", type: "bool" },
-  { key: "usesLens", cat: "Editor", label: "Use counts", desc: "Show how many times each top-level function or class is used in the project, above its definition. Click the count to list the places.", type: "bool" },
-  { key: "secretWarnings", cat: "Editor", label: "Warn about secrets", desc: "Underline things that look like API keys, tokens or passwords in your code, and ask before pushing, publishing or sharing files that hold them.", type: "bool" },
-  { key: "bracketColors", cat: "Appearance", label: "Bracket pair colors", desc: "Color matching brackets so nested ones are easy to tell apart.", type: "bool" },
-  { key: "cursorStyle", cat: "Appearance", label: "Cursor style", desc: "How the text cursor is drawn.", type: "select", options: [["line", "Line"], ["block", "Block"], ["underline", "Underline"], ["line-thin", "Thin line"], ["block-outline", "Block outline"]] },
-  { key: "smoothCaret", cat: "Appearance", label: "Smooth cursor and scrolling", desc: "Animate the cursor as it moves, and scroll smoothly.", type: "bool" },
-  { key: "lineNumbers", cat: "Appearance", label: "Line numbers", desc: "Relative numbers count from the cursor line, which makes Vim motions like 5j easy.", type: "select", options: [["on", "On"], ["relative", "Relative"], ["interval", "Every 10 lines"], ["off", "Off"]] },
-  { key: "changeMarkers", cat: "Appearance", label: "Change markers", desc: "Color bars next to the line numbers show lines added, changed or deleted since the last commit. Click one to see the changes.", type: "bool" },
-  { key: "accentColor", cat: "Appearance", label: "Accent color", desc: "Use your own color for selections, buttons and highlights, with any theme.", type: "color" },
-  { key: "uiFont", cat: "Appearance", label: "Interface font", desc: "The font for menus, panels and buttons. Fonts other than the built-in one load from Google Fonts the first time.", type: "select", options: UI_FONTS.map(([v, l]) => [v, l]) },
-  { key: "editorFont", cat: "Appearance", label: "Code font", desc: "The font for the editor and the terminal. Fonts other than the built-in one load from Google Fonts the first time.", type: "select", options: CODE_FONTS.map(([v, l]) => [v, l]) },
-  { key: "lineHeight", cat: "Appearance", label: "Line spacing", desc: "Space between lines of code.", type: "select", options: [[0, "Automatic"], [1.3, "Tight"], [1.5, "Comfortable"], [1.7, "Roomy"], [1.9, "Very roomy"]] },
-  { key: "corners", cat: "Appearance", label: "Corners", desc: "How rounded buttons, dialogs, tabs and fields are.", type: "select", options: [["sharp", "Sharp"], ["default", "Slightly rounded"], ["round", "Rounded"]] },
-  { key: "look", cat: "Background and effects", label: "Looks", desc: "One click sets a theme, a background and effects that go together. Change any part of it below.", type: "looks" },
-  { key: "bgEffect", cat: "Background and effects", label: "Background", desc: "An animated background behind the editor and panels. It pauses when the tab is hidden, and stays still if your system asks for reduced motion.", type: "select", options: EFFECTS },
-  { key: "bgSolid", cat: "Background and effects", label: "Solid color", desc: "Fill the background with one plain color. Pick one, or choose any color with the last button.", type: "swatches",
+  { key: "theme", label: "Color theme", desc: "Colors for the editor and the whole app. The sun and moon button in the top right switches between your last dark and last light theme.", type: "theme" },
+  { key: "fontSize", label: "Font size", desc: "Editor text size in pixels. You can also zoom with Ctrl+= and Ctrl+-.", type: "number", min: 10, max: 30 },
+  { key: "fontLigatures", label: "Font ligatures", desc: "Join characters like => and != into single symbols (JetBrains Mono).", type: "bool" },
+  { key: "minimap", label: "Minimap", desc: "Show a small overview of the file on the right edge.", type: "bool" },
+  { key: "collabRelay", label: "Lobby server (Live)", desc: "Introduces browsers to each other. Leave empty for the free public PeerJS server, or write the address of your own.", type: "text", max: 300, placeholder: "wss://your.host/peerjs?key=peerjs" },
+  { key: "docstringStyle", label: "Docstring style", desc: "The layout Generate Docstring writes.", type: "select", options: [["google", "Google (Args:, Returns:)"], ["numpy", "NumPy (Parameters, Returns with underlines)"]] },
+  { key: "autoCheckpoint", label: "Automatic checkpoints", desc: "Save a checkpoint of the whole project after every half hour of editing. The latest ten are kept, to compare with or go back to.", type: "bool" },
+  { key: "collabMailbox", label: "Backup lobby service (Live)", desc: "Used when a network, often a school, blocks the lobby server. Leave empty for the free ntfy.sh, write the address of your own ntfy server, or write off.", type: "text", max: 300, placeholder: "https://ntfy.sh" },
+  { key: "collabTurn", label: "TURN server (Live, optional)", desc: "Faster than going through the lobby server when a network blocks direct connections. Write its address, user name and password.", type: "text", max: 300, placeholder: "turn:turn.example.com:3478 alice secret" },
+  { key: "numberHover", label: "Describe numbers on hover", desc: "Hover a Unix timestamp to see the date, or a number to see it in hex, binary and octal.", type: "bool" },
+  { key: "stickyScroll", label: "Sticky scroll", desc: "Keep the current class or function header pinned at the top while you scroll.", type: "bool" },
+  { key: "usesLens", label: "Use counts", desc: "Show how many times each top-level function or class is used in the project, above its definition. Click the count to list the places.", type: "bool" },
+  { key: "secretWarnings", label: "Warn about secrets", desc: "Underline things that look like API keys, tokens or passwords in your code, and ask before pushing, publishing or sharing files that hold them.", type: "bool" },
+  { key: "bracketColors", label: "Bracket pair colors", desc: "Color matching brackets so nested ones are easy to tell apart.", type: "bool" },
+  { key: "cursorStyle", label: "Cursor style", desc: "How the text cursor is drawn.", type: "select", options: [["line", "Line"], ["block", "Block"], ["underline", "Underline"], ["line-thin", "Thin line"], ["block-outline", "Block outline"]] },
+  { key: "smoothCaret", label: "Smooth cursor and scrolling", desc: "Animate the cursor as it moves, and scroll smoothly.", type: "bool" },
+  { key: "lineNumbers", label: "Line numbers", desc: "Relative numbers count from the cursor line, which makes Vim motions like 5j easy.", type: "select", options: [["on", "On"], ["relative", "Relative"], ["interval", "Every 10 lines"], ["off", "Off"]] },
+  { key: "changeMarkers", label: "Change markers", desc: "Color bars next to the line numbers show lines added, changed or deleted since the last commit. Click one to see the changes.", type: "bool" },
+  { key: "accentColor", label: "Accent color", desc: "Use your own color for selections, buttons and highlights, with any theme.", type: "color" },
+  { key: "uiFont", label: "Interface font", desc: "The font for menus, panels and buttons. Fonts other than the built-in one load from Google Fonts the first time.", type: "select", options: UI_FONTS.map(([v, l]) => [v, l]) },
+  { key: "editorFont", label: "Code font", desc: "The font for the editor and the terminal. Fonts other than the built-in one load from Google Fonts the first time.", type: "select", options: CODE_FONTS.map(([v, l]) => [v, l]) },
+  { key: "lineHeight", label: "Line spacing", desc: "Space between lines of code.", type: "select", options: [[0, "Automatic"], [1.3, "Tight"], [1.5, "Comfortable"], [1.7, "Roomy"], [1.9, "Very roomy"]] },
+  { key: "corners", label: "Corners", desc: "How rounded buttons, dialogs, tabs and fields are.", type: "select", options: [["sharp", "Sharp"], ["default", "Slightly rounded"], ["round", "Rounded"]] },
+  { key: "bgEffect", label: "Background", desc: "What moves behind the editor and panels.", type: "backgrounds", options: EFFECTS },
+  { key: "bgSolid", label: "Solid color", desc: "One plain color instead of an animation. The last button picks any color.", type: "swatches",
     swatches: [["#1e4fd8", "Blue"], ["#0f1f4a", "Navy"], ["#3a9ae8", "Sky blue"], ["#0f7a7a", "Teal"], ["#1f8a4a", "Green"], ["#12402a", "Forest green"], ["#c8282a", "Red"], ["#6a0f1f", "Crimson"],
       ["#e8701a", "Orange"], ["#e8c21a", "Yellow"], ["#6a2ad8", "Purple"], ["#e04a8a", "Pink"], ["#5a3a24", "Brown"], ["#4a4a52", "Grey"], ["#f4f4f4", "White"], ["#000000", "Black"]] },
-  { key: "bgImage", cat: "Background and effects", label: "Background image", desc: "Use your own picture as the background. It is stored in this browser only.", type: "image" },
-  { key: "bgIntensity", cat: "Background and effects", label: "Strength", desc: "How strongly the background shows.", type: "range", min: 10, max: 100, unit: "%" },
-  { key: "bgSpeed", cat: "Background and effects", label: "Speed", desc: "How fast it moves. 0 keeps it still.", type: "range", min: 0, max: 100, unit: "" },
-  { key: "glass", cat: "Background and effects", label: "Panel cover", desc: "How much the editor and panels cover the background. Lower shows more of it; higher keeps code easier to read.", type: "range", min: 40, max: 100, unit: "%" },
-  { key: "glassBlur", cat: "Background and effects", label: "Frosted glass", desc: "Blur the background behind the side bar, panel and title bar.", type: "bool" },
-  { key: "bgImageBlur", cat: "Background and effects", label: "Image blur", desc: "Soften your background image.", type: "range", min: 0, max: 40, unit: " px" },
-  { key: "eventSounds", cat: "Background and effects", label: "Sounds for runs and saves", desc: "A short chime when a program finishes, a lower one when it fails, and a soft tick when you save.", type: "bool" },
-  { key: "reduceMotion", cat: "Background and effects", label: "Reduce motion", desc: "Turn off animations and smooth scrolling everywhere, and keep the background still.", type: "bool" },
-  { key: "typingSound", cat: "Background and effects", label: "Typing sounds", desc: "A soft sound for each key you press in the editor.", type: "select", options: [["off", "Off"], ["soft", "Soft clicks"], ["typewriter", "Typewriter"], ["bubble", "Bubbles"], ["keys", "Mechanical keyboard"]] },
-  { key: "typingVolume", cat: "Background and effects", label: "Typing sound volume", desc: "How loud the typing sounds are.", type: "range", min: 5, max: 100, unit: "%" },
-  { key: "cursorEffect", cat: "Background and effects", label: "Cursor effect", desc: "A glow around the text cursor, or sparks as you type.", type: "select", options: [["none", "None"], ["glow", "Glow"], ["sparks", "Sparks while typing"]] },
-  { key: "colorSwatches", cat: "Appearance", label: "Color swatches", desc: "Show a small swatch next to colors written in code (#ff8800, rgb(...), hsl(...)) in every language. Click one to pick a new color.", type: "bool" },
-  { key: "renderWhitespace", cat: "Appearance", label: "Render whitespace", desc: "When to draw dots and arrows for spaces and tabs.", type: "select", options: [["none", "Never"], ["selection", "In selection"], ["boundary", "At boundaries"], ["all", "Always"]] },
-  { key: "pictureTheme", cat: "Extras", label: "Theme from a picture", desc: "Pick any picture (a wallpaper, a photo, album art) and Dexna makes a full color theme from its colors, checked to stay readable. It can use the picture as the background too.", type: "action", btn: "Choose a picture...", run: () => fx.themeFromPicture() },
-  { key: "chroma", cat: "Extras", label: "Chroma accent", desc: "The accent color slowly travels around the color wheel, like a gaming keyboard.", type: "bool" },
-  { key: "chromaSeconds", cat: "Extras", label: "Chroma speed", desc: "Seconds for one trip around the color wheel.", type: "select", options: [[8, "Fast (8 s)"], [20, "Normal (20 s)"], [60, "Slow (1 min)"], [300, "Very slow (5 min)"]] },
-  { key: "codeGlow", cat: "Extras", label: "Neon code", desc: "Make the code glow in its own colors. Looks best with dark themes.", type: "select", options: [["off", "Off"], ["soft", "Soft glow"], ["neon", "Neon"]] },
-  { key: "cursorTrail", cat: "Extras", label: "Smooth cursor trail", desc: "The cursor glides to where it goes and leaves a short smear, so you can follow jumps.", type: "bool" },
-  { key: "screenFilter", cat: "Extras", label: "Screen filter", desc: "A filter over the whole app.", type: "select", options: [["none", "None"], ["crt", "Retro CRT monitor"], ["grain", "Film grain"], ["vignette", "Vignette"], ["night", "Night light (warmer colors)"]] },
-  { key: "filterStrength", cat: "Extras", label: "Filter strength", desc: "How strong the screen filter is.", type: "range", min: 10, max: 100, unit: "%" },
-  { key: "ambient", cat: "Extras", label: "Ambient sound", desc: "A calm background sound while you work, made in the browser. It starts after your first click on the page.", type: "select", options: [["off", "Off"], ["rain", "Rain"], ["waves", "Ocean waves"], ["fire", "Fireplace"], ["brown", "Brown noise"], ["hum", "Space hum"]] },
-  { key: "ambientVolume", cat: "Extras", label: "Ambient volume", desc: "How loud the ambient sound is.", type: "range", min: 2, max: 100, unit: "%" },
-  { key: "celebrate", cat: "Extras", label: "Confetti on success", desc: "Confetti bursts from the Run button when a program finishes without errors.", type: "bool" },
-  { key: "focusMode", cat: "Extras", label: "Focus mode", desc: "Dim all the code except the part you are working on.", type: "select", options: [["off", "Off"], ["paragraph", "Dim all but the current block"], ["line", "Dim all but the current line"]] },
-  { key: "typewriter", cat: "Extras", label: "Typewriter scrolling", desc: "Keep the line you are typing on in the middle of the screen.", type: "bool" },
-  { key: "indentRainbow", cat: "Extras", label: "Rainbow indentation", desc: "Color each level of indentation, so nested code is easy to follow.", type: "bool" },
-  { key: "timeTheme", cat: "Extras", label: "Day and night themes", desc: "Switch to your light theme in the day and your dark theme at night (the last ones you picked of each).", type: "bool" },
-  { key: "dayStarts", cat: "Extras", label: "Day starts at", desc: "When the light theme comes on.", type: "select", options: [5, 6, 7, 8, 9, 10].map((n) => [n, `${n}:00`]) },
-  { key: "nightStarts", cat: "Extras", label: "Night starts at", desc: "When the dark theme comes on.", type: "select", options: [16, 17, 18, 19, 20, 21, 22].map((n) => [n, `${n}:00`]) },
-  { key: "autoSave", cat: "Files", label: "Auto save", desc: "When edits are saved to this browser. With \"Only with Ctrl+S\", tabs with unsaved edits show a dot and Dexna asks before you leave the page.", type: "select", options: [["delay", "As you type"], ["focus", "When you click away or switch windows"], ["off", "Only with Ctrl+S"]] },
-  { key: "autoSaveDelay", cat: "Files", label: "Auto save delay", desc: "How long after you stop typing \"As you type\" saves.", type: "select", options: [[400, "Right away"], [1000, "1 second"], [3000, "3 seconds"], [10000, "10 seconds"]] },
-  { key: "filesExclude", cat: "Files", label: "Hide files", desc: "Files and folders to hide from the Explorer, search and Go to File, one pattern per line. * matches within a name, ** across folders; a pattern without / matches anywhere (*.log, __pycache__, build/**).", type: "css" },
-  { key: "explorerSort", cat: "Files", label: "Explorer sort order", desc: "How files are sorted in the Explorer (folders always come first).", type: "select", options: [["name", "By name"], ["type", "By type, then name"], ["size", "By size, largest first"]] },
-  { key: "confirmClose", cat: "Files", label: "Ask before closing the tab", desc: "Protect against an accidental Ctrl+W: the browser asks \"Leave site?\" before the Dexna tab closes or reloads, so you can cancel. Browsers do not let a page block Ctrl+W itself; in full screen (F11 or Zen mode), Ctrl+W closes the editor tab instead (see below).", type: "select", options: [["always", "Always"], ["unsaved", "Only with unsaved edits (auto save off)"]] },
-  { key: "fullscreenCtrlW", cat: "Files", label: "Ctrl+W in full screen closes the editor tab", desc: "In full screen Dexna can take Ctrl+W from the browser, so it closes the file you are editing (like in VS Code) instead of the whole browser tab. Works in Chrome and Edge.", type: "bool" },
-  { key: "toggleFullscreen", cat: "Files", label: "Full screen", desc: "Enter full screen now (Esc, held for a moment, leaves).", type: "action", btn: "Enter full screen", run: () => document.documentElement.requestFullscreen?.().catch(() => toast("The browser did not allow full screen.", "error")) },
-  { key: "confirmDelete", cat: "Files", label: "Confirm before deleting", desc: "Ask before deleting a file or folder from the Explorer. Deleted files can be brought back from File > Local History either way.", type: "bool" },
-  { key: "fileAssociations", cat: "Files", label: "File associations", desc: "Open files that match a pattern as a given language, for example *.mdx as Markdown or *.jsonc as JSON.", type: "assoc" },
-  { key: "sidebarSide", cat: "Layout", label: "Side bar position", desc: "Put the side bar (Explorer, Search and the rest) on the left or the right. The activity bar moves with it.", type: "select", options: [["left", "Left"], ["right", "Right"]] },
-  { key: "panelSide", cat: "Layout", label: "Panel position", desc: "Show the panel (Terminal, Shell, Problems and the rest) below the editor or beside it.", type: "select", options: [["bottom", "Bottom"], ["right", "Right"]] },
-  { key: "density", cat: "Layout", label: "Spacing", desc: "How tightly menus, tabs, the file tree and the bars are packed.", type: "select", options: [["compact", "Compact"], ["normal", "Normal"], ["comfortable", "Roomy"]] },
-  { key: "uiFontSize", cat: "Layout", label: "Interface text size", desc: "Text size of menus, panels and the side bar (the editor has its own size under Appearance).", type: "select", options: [[12, "Small"], [13, "Normal"], [14, "Large"], [15, "Larger"]] },
-  { key: "fileIcons", cat: "Layout", label: "File icons", desc: "Colored badges for each file type, plain grey ones, or no badges.", type: "select", options: [["color", "Colorful"], ["simple", "Plain"], ["none", "None"]] },
-  { key: "showActivityBar", cat: "Layout", label: "Activity bar", desc: "The column of icons at the edge. Hidden, the views are still in the View menu and their shortcuts work.", type: "bool" },
-  { key: "activityHidden", cat: "Layout", label: "Activity bar icons", desc: "Untick the ones you do not use.", type: "checks" },
-  { key: "showStatusBar", cat: "Layout", label: "Status bar", desc: "The bar at the bottom with the line number, language and run status.", type: "bool" },
-  { key: "terminalFontSize", cat: "Layout", label: "Terminal text size", desc: "Text size in the Terminal, Shell and Python console.", type: "select", options: [[11, "11"], [12, "12"], [13, "13"], [14, "14"], [15, "15"], [16, "16"]] },
-  { key: "showTabs", cat: "Layout", label: "Tab bar", desc: "The row of open files above the editor. Without it, switch files with Ctrl+P or the Explorer.", type: "bool" },
-  { key: "tabStyle", cat: "Layout", label: "Tab style", desc: "How the open-file tabs look.", type: "select", options: [["classic", "Classic"], ["pills", "Pills"], ["underline", "Underline"], ["minimal", "Minimal"]] },
-  { key: "tabClose", cat: "Layout", label: "Close button on tabs", desc: "When the x on a tab shows. Middle-click and Alt+W close tabs either way.", type: "select", options: [["hover", "On hover and on the open tab"], ["always", "Always"], ["never", "Never"]] },
-  { key: "tabIcons", cat: "Layout", label: "File icons on tabs", desc: "Show the file-type icon on each tab.", type: "bool" },
-  { key: "tabWrap", cat: "Layout", label: "Wrap tabs", desc: "Show every tab, on more than one row if needed, instead of scrolling sideways.", type: "bool" },
-  { key: "showBreadcrumbs", cat: "Layout", label: "Breadcrumbs", desc: "The path and the current function shown above the code.", type: "bool" },
-  { key: "runButtons", cat: "Layout", label: "Run and Debug buttons", desc: "Show the buttons in the title bar with their names, or as icons only.", type: "select", options: [["text", "Icon and name"], ["icons", "Icon only"]] },
-  { key: "statusHidden", cat: "Layout", label: "Status bar items", desc: "Untick the ones you do not want in the status bar.", type: "checks", items: () => tweaks.statusItems() },
-  { key: "clock", cat: "Layout", label: "Clock", desc: "A clock in the status bar.", type: "select", options: [["off", "Off"], ["24", "24-hour"], ["12", "12-hour"]] },
-  { key: "greetingName", cat: "Layout", label: "Your name", desc: "Shown in a greeting on the Home page, like \"Good morning, Sam\". Leave it empty for no greeting. It stays in this browser.", type: "text" },
-  { key: "customCss", cat: "Layout", label: "Your own CSS", desc: "Restyle anything. For example: #tabs { height: 30px } or .tab.active { font-weight: 600 }. Applied as you type; clear it to undo.", type: "css" },
-  { key: "tabSize", cat: "Editor", label: "Indent size", desc: "Number of spaces a tab is worth.", type: "select", options: [[2, "2 spaces"], [4, "4 spaces"], [8, "8 spaces"]] },
-  { key: "wordWrap", cat: "Editor", label: "Word wrap", desc: "Wrap long lines instead of scrolling sideways. Toggle with Alt+Z.", type: "bool" },
-  { key: "langTabSize", cat: "Editor", label: "Indent size per language", desc: "Override the indent size for some languages, for example 2 spaces for web pages and JavaScript and 4 for Python.", type: "langmap" },
-  { key: "centered", cat: "Editor", label: "Centered editor", desc: "Keep the code in a centered column on wide screens, with space on both sides.", type: "bool" },
-  { key: "centeredWidth", cat: "Editor", label: "Centered width", desc: "How wide the centered column is.", type: "select", options: [[800, "Narrow"], [1000, "Medium"], [1200, "Wide"]] },
-  { key: "cursorColor", cat: "Editor", label: "Cursor color", desc: "Your own color for the text cursor.", type: "color", fallback: () => effectiveTheme().c.accent },
-  { key: "selectionColor", cat: "Editor", label: "Selection color", desc: "Your own color for selected text (drawn see-through).", type: "color", fallback: () => effectiveTheme().c.accent },
-  { key: "inlayHints", cat: "Editor", label: "Inlay hints", desc: "Show parameter names and types inline in JavaScript and TypeScript code, in a faint font. \"While holding\" shows them only while you hold Ctrl+Alt.", type: "select", options: [["off", "Off"], ["on", "On"], ["hold", "While holding Ctrl+Alt"]] },
-  { key: "inlayParams", cat: "Editor", label: "Inlay hints: parameter names", desc: "Which arguments get their parameter name shown.", type: "select", options: [["none", "None"], ["literals", "Only for literal values"], ["all", "All arguments"]] },
-  { key: "inlayTypes", cat: "Editor", label: "Inlay hints: types", desc: "Show the types the compiler works out for variables, parameters and return values.", type: "bool" },
-  { key: "useTabs", cat: "Editor", label: "Indent with tabs", desc: "Use tab characters instead of spaces when you indent.", type: "bool" },
-  { key: "rulers", cat: "Editor", label: "Rulers", desc: "Thin vertical lines at a column, to keep lines short.", type: "select", options: [["none", "None"], ["80", "At 80"], ["100", "At 100"], ["120", "At 120"], ["80,120", "At 80 and 120"]] },
-  { key: "errorLens", cat: "Editor", label: "Error Lens", desc: "Show each problem's message at the end of its line, so you see it without hovering.", type: "select", options: [["off", "Off"], ["errors", "Errors"], ["all", "Errors and warnings"]] },
-  { key: "cursorBlinking", cat: "Editor", label: "Cursor blinking", desc: "How the text cursor blinks.", type: "select", options: [["smooth", "Smooth"], ["blink", "Blink"], ["phase", "Fade"], ["expand", "Expand"], ["solid", "Do not blink"]] },
-  { key: "cursorWidth", cat: "Editor", label: "Cursor width", desc: "Thickness of the line cursor, in pixels.", type: "select", options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"]] },
-  { key: "lineHighlight", cat: "Editor", label: "Current line highlight", desc: "How the line with the cursor stands out.", type: "select", options: [["all", "Line and number"], ["line", "Line"], ["gutter", "Number only"], ["none", "None"]] },
-  { key: "guides", cat: "Editor", label: "Guides", desc: "Faint lines that show indentation and which brackets belong together.", type: "select", options: [["both", "Indentation and brackets"], ["indent", "Indentation"], ["none", "None"]] },
-  { key: "folding", cat: "Editor", label: "Code folding", desc: "Arrows next to the line numbers that fold blocks of code.", type: "bool" },
-  { key: "minimapSide", cat: "Editor", label: "Minimap side", desc: "Which edge of the editor the minimap sits on.", type: "select", options: [["right", "Right"], ["left", "Left"]] },
-  { key: "scrollbarSize", cat: "Editor", label: "Scroll bars", desc: "Thickness of the editor's scroll bars.", type: "select", options: [["thin", "Thin"], ["normal", "Normal"], ["thick", "Thick"]] },
-  { key: "fontWeight", cat: "Editor", label: "Code font weight", desc: "How heavy the code font is.", type: "select", options: [["300", "Light"], ["400", "Regular"], ["500", "Medium"], ["600", "Semibold"]] },
-  { key: "letterSpacing", cat: "Editor", label: "Letter spacing", desc: "Extra space between characters in the editor.", type: "select", options: [[0, "Normal"], [0.3, "A little"], [0.6, "More"], [1, "Wide"]] },
-  { key: "autoClose", cat: "Editor", label: "Close brackets and quotes", desc: "Type the closing bracket or quote for you.", type: "select", options: [["languageDefined", "Yes"], ["beforeWhitespace", "Only before a space"], ["never", "Never"]] },
-  { key: "suggestWhileTyping", cat: "Editor", label: "Suggest while typing", desc: "Show completions as you type. Off, they only appear with Ctrl+Space.", type: "bool" },
-  { key: "acceptOnEnter", cat: "Editor", label: "Enter accepts a suggestion", desc: "Off, only Tab accepts it and Enter always starts a new line.", type: "bool" },
-  { key: "hoverDelay", cat: "Editor", label: "Hover pop-ups", desc: "How soon the pop-up with docs and errors appears when you point at code.", type: "select", options: [[150, "Fast"], [300, "Normal"], [800, "Slow"], [0, "Off"]] },
-  { key: "multiCursorKey", cat: "Editor", label: "Add a cursor with", desc: "Hold this key and click to add another cursor. The other one then opens links and definitions.", type: "select", options: [["alt", "Alt + click"], ["ctrlCmd", "Ctrl + click (Cmd on a Mac)"]] },
-  { key: "trimOnSave", cat: "Editor", label: "Trim trailing spaces on save", desc: "Remove spaces at the ends of lines when you press Ctrl+S.", type: "bool" },
-  { key: "finalNewline", cat: "Editor", label: "End files with a newline on save", desc: "Make sure the file ends with exactly one empty line when you press Ctrl+S.", type: "bool" },
-  { key: "vimMode", cat: "Editor", label: "Vim keys", desc: "Edit with Vim key bindings: modes, motions, operators, registers, macros, and :w to save. The mode shows in the status bar.", type: "bool" },
-  { key: "zenFullscreen", cat: "Editor", label: "Zen mode uses full screen", desc: "Also make the browser full screen in Zen mode (Ctrl+Alt+Z).", type: "bool" },
-  { key: "runOnSave", cat: "Editor", label: "Run on save", desc: "Run the file each time you press Ctrl+S.", type: "bool" },
-  { key: "testsOnSave", cat: "Editor", label: "Run tests on save", desc: "Run the project's Python tests each time you press Ctrl+S in a Python file.", type: "bool" },
-  { key: "updateRefs", cat: "Files", label: "Update references when moving files", desc: "When you rename or move a file, fix the places that point to it: <img src>, <link href>, CSS url(), Markdown links, JavaScript imports and Python imports.", type: "select", options: [["ask", "Ask each time"], ["always", "Always"], ["never", "Never"]] },
-  { key: "localHistory", cat: "Editor", label: "Local history", desc: "Keep earlier versions of every file automatically: when you start editing it, every few minutes while you type, when you save and before you delete it. File > Local History shows them. Stored in this browser.", type: "bool" },
-  { key: "clipboardHistory", cat: "Editor", label: "Clipboard history", desc: "Remember the last 40 things you copied or cut in Dexna, for Paste from Clipboard History (Ctrl+Shift+Alt+V). Stored in this browser.", type: "bool" },
-  { key: "formatOnSave", cat: "Editor", label: "Format on save and run", desc: "Format the file when you press Ctrl+S and before running it. Python uses black, Lua uses StyLua, SQL uses sql-formatter.", type: "bool" },
-  { key: "onlineRunners", cat: "Languages", label: "Online runners", desc: "C#, Java, C, C++, Go, Rust, Kotlin, PHP, Ruby and other compiled languages cannot run in the browser, so Dexna sends the file and the input you type to a public online compiler (godbolt.org, ce.judge0.com or wandbox.org, depending on the language). Turn this off to keep everything on your device. Dexna asks the first time you run one.", type: "bool" },
-  { key: "autoLint", cat: "Python", label: "Live linting", desc: "Check Python code with pyflakes as you type and underline problems.", type: "bool" },
-  { key: "lineLength", cat: "Python", label: "Formatter line length", desc: "Maximum line length for black and isort. Lua and SQL formatting use it as a guide too.", type: "number", min: 40, max: 200 },
-  { key: "autoInstall", cat: "Python", label: "Auto-install imports", desc: "When you run Python code, install missing packages from PyPI automatically.", type: "bool" },
-  { key: "clearOnRun", cat: "Terminal", label: "Clear on run", desc: "Clear the terminal each time you run a program.", type: "bool" },
-  { key: "inlineplots", cat: "Terminal", label: "Inline plots", desc: "Also show matplotlib figures inside the terminal, not just in the Plots tab.", type: "bool" },
+  { key: "bgImage", label: "Background image", desc: "A picture, or a short video that loops. It stays in this browser.", type: "image" },
+  { key: "bgIntensity", label: "Strength", desc: "How strongly the background shows.", type: "range", min: 10, max: 100, unit: "%" },
+  { key: "bgSpeed", label: "Speed", desc: "How fast it moves. 0 keeps it still.", type: "range", min: 0, max: 100, unit: "" },
+  { key: "glass", label: "Panel cover", desc: "How much the editor and panels cover the background. Lower shows more of it; higher keeps code easier to read.", type: "range", min: 40, max: 100, unit: "%" },
+  { key: "glassBlur", label: "Frosted glass", desc: "Blur the background behind the side bar, panel and title bar.", type: "bool" },
+  { key: "bgImageBlur", label: "Image blur", desc: "Soften your background image.", type: "range", min: 0, max: 40, unit: " px" },
+  { key: "eventSounds", label: "Sounds for runs and saves", desc: "A short chime when a program finishes, a lower one when it fails, and a soft tick when you save.", type: "bool" },
+  { key: "reduceMotion", label: "Reduce motion", desc: "Turn off animations and smooth scrolling everywhere, and keep the background still.", type: "bool" },
+  { key: "typingSound", label: "Typing sounds", desc: "A soft sound for each key you press in the editor.", type: "select", options: [["off", "Off"], ["soft", "Soft clicks"], ["typewriter", "Typewriter"], ["bubble", "Bubbles"], ["keys", "Mechanical keyboard"]] },
+  { key: "typingVolume", label: "Typing sound volume", desc: "How loud the typing sounds are.", type: "range", min: 5, max: 100, unit: "%" },
+  { key: "cursorEffect", label: "Cursor effect", desc: "A glow around the text cursor, or sparks as you type.", type: "select", options: [["none", "None"], ["glow", "Glow"], ["sparks", "Sparks while typing"]] },
+  { key: "colorSwatches", label: "Color swatches", desc: "Show a small swatch next to colors written in code (#ff8800, rgb(...), hsl(...)) in every language. Click one to pick a new color.", type: "bool" },
+  { key: "renderWhitespace", label: "Render whitespace", desc: "When to draw dots and arrows for spaces and tabs.", type: "select", options: [["none", "Never"], ["selection", "In selection"], ["boundary", "At boundaries"], ["all", "Always"]] },
+  { key: "pictureTheme", label: "Theme from a picture", desc: "Pick any picture and Dexna makes a color theme from it that stays readable. It can also become the background.", type: "action", btn: "Choose a picture...", run: () => fx.themeFromPicture() },
+  { key: "chroma", label: "Chroma accent", desc: "The accent color slowly travels around the color wheel, like a gaming keyboard.", type: "bool" },
+  { key: "chromaSeconds", label: "Chroma speed", desc: "Seconds for one trip around the color wheel.", type: "select", options: [[8, "Fast (8 s)"], [20, "Normal (20 s)"], [60, "Slow (1 min)"], [300, "Very slow (5 min)"]] },
+  { key: "codeGlow", label: "Neon code", desc: "Make the code glow in its own colors. Looks best with dark themes.", type: "select", options: [["off", "Off"], ["soft", "Soft glow"], ["neon", "Neon"]] },
+  { key: "cursorTrail", label: "Smooth cursor trail", desc: "The cursor glides to where it goes and leaves a short smear, so you can follow jumps.", type: "bool" },
+  { key: "screenFilter", label: "Screen filter", desc: "A filter over the whole app.", type: "select", options: [["none", "None"], ["crt", "Retro CRT monitor"], ["grain", "Film grain"], ["vignette", "Vignette"], ["night", "Night light (warmer colors)"]] },
+  { key: "filterStrength", label: "Filter strength", desc: "How strong the screen filter is.", type: "range", min: 10, max: 100, unit: "%" },
+  { key: "ambient", label: "Ambient sound", desc: "A calm background sound while you work, made in the browser. It starts after your first click on the page.", type: "select", options: [["off", "Off"], ["rain", "Rain"], ["waves", "Ocean waves"], ["fire", "Fireplace"], ["brown", "Brown noise"], ["hum", "Space hum"]] },
+  { key: "ambientVolume", label: "Ambient volume", desc: "How loud the ambient sound is.", type: "range", min: 2, max: 100, unit: "%" },
+  { key: "celebrate", label: "Confetti on success", desc: "Confetti bursts from the Run button when a program finishes without errors.", type: "bool" },
+  { key: "focusMode", label: "Focus mode", desc: "Dim all the code except the part you are working on.", type: "select", options: [["off", "Off"], ["paragraph", "Dim all but the current block"], ["line", "Dim all but the current line"]] },
+  { key: "typewriter", label: "Typewriter scrolling", desc: "Keep the line you are typing on in the middle of the screen.", type: "bool" },
+  { key: "indentRainbow", label: "Rainbow indentation", desc: "Color each level of indentation, so nested code is easy to follow.", type: "bool" },
+  { key: "timeTheme", label: "Day and night themes", desc: "Switch to your light theme in the day and your dark theme at night (the last ones you picked of each).", type: "bool" },
+  { key: "dayStarts", label: "Day starts at", desc: "When the light theme comes on.", type: "select", options: [5, 6, 7, 8, 9, 10].map((n) => [n, `${n}:00`]) },
+  { key: "nightStarts", label: "Night starts at", desc: "When the dark theme comes on.", type: "select", options: [16, 17, 18, 19, 20, 21, 22].map((n) => [n, `${n}:00`]) },
+  { key: "autoSave", label: "Auto save", desc: "When edits are saved to this browser. With \"Only with Ctrl+S\", tabs with unsaved edits show a dot and Dexna asks before you leave the page.", type: "select", options: [["delay", "As you type"], ["focus", "When you click away or switch windows"], ["off", "Only with Ctrl+S"]] },
+  { key: "autoSaveDelay", label: "Auto save delay", desc: "How long after you stop typing \"As you type\" saves.", type: "select", options: [[400, "Right away"], [1000, "1 second"], [3000, "3 seconds"], [10000, "10 seconds"]] },
+  { key: "filesExclude", label: "Hide files", desc: "Hidden in the Explorer, search and Go to File. One pattern per line: * matches within a name and ** across folders, like *.log, __pycache__ or build/**.", type: "css" },
+  { key: "explorerSort", label: "Explorer sort order", desc: "How files are sorted in the Explorer (folders always come first).", type: "select", options: [["name", "By name"], ["type", "By type, then name"], ["size", "By size, largest first"]] },
+  { key: "confirmClose", label: "Ask before closing the tab", desc: "The browser asks \"Leave site?\" before the Dexna tab closes or reloads, so an accidental Ctrl+W does no harm.", type: "select", options: [["always", "Always"], ["unsaved", "Only with unsaved edits (auto save off)"]] },
+  { key: "fullscreenCtrlW", label: "Ctrl+W in full screen closes the editor tab", desc: "Close the open file instead of the whole browser tab (Chrome and Edge). Outside full screen, browsers keep Ctrl+W for themselves.", type: "bool" },
+  { key: "toggleFullscreen", label: "Full screen", desc: "Enter full screen now (Esc, held for a moment, leaves).", type: "action", btn: "Enter full screen", run: () => document.documentElement.requestFullscreen?.().catch(() => toast("The browser did not allow full screen.", "error")) },
+  { key: "confirmDelete", label: "Confirm before deleting", desc: "Ask before deleting a file or folder from the Explorer. Deleted files can be brought back from File > Local History either way.", type: "bool" },
+  { key: "fileAssociations", label: "File associations", desc: "Open files that match a pattern as a given language, for example *.mdx as Markdown or *.jsonc as JSON.", type: "assoc" },
+  { key: "sidebarSide", label: "Side bar position", desc: "Put the side bar (Explorer, Search and the rest) on the left or the right. The activity bar moves with it.", type: "select", options: [["left", "Left"], ["right", "Right"]] },
+  { key: "panelSide", label: "Panel position", desc: "Show the panel (Terminal, Shell, Problems and the rest) below the editor or beside it.", type: "select", options: [["bottom", "Bottom"], ["right", "Right"]] },
+  { key: "density", label: "Spacing", desc: "How tightly menus, tabs, the file tree and the bars are packed.", type: "select", options: [["compact", "Compact"], ["normal", "Normal"], ["comfortable", "Roomy"]] },
+  { key: "uiFontSize", label: "Interface text size", desc: "Text size of menus, panels and the side bar.", type: "select", options: [[12, "Small"], [13, "Normal"], [14, "Large"], [15, "Larger"]] },
+  { key: "fileIcons", label: "File icons", desc: "Colored badges for each file type, plain grey ones, or no badges.", type: "select", options: [["color", "Colorful"], ["simple", "Plain"], ["none", "None"]] },
+  { key: "showActivityBar", label: "Activity bar", desc: "The column of icons at the edge. Hidden, the views are still in the View menu and their shortcuts work.", type: "bool" },
+  { key: "activityHidden", label: "Activity bar icons", desc: "Untick the ones you do not use.", type: "checks" },
+  { key: "showStatusBar", label: "Status bar", desc: "The bar at the bottom with the line number, language and run status.", type: "bool" },
+  { key: "terminalFontSize", label: "Terminal text size", desc: "Text size in the Terminal, Shell and Python console.", type: "select", options: [[11, "11"], [12, "12"], [13, "13"], [14, "14"], [15, "15"], [16, "16"]] },
+  { key: "showTabs", label: "Tab bar", desc: "The row of open files above the editor. Without it, switch files with Ctrl+P or the Explorer.", type: "bool" },
+  { key: "tabStyle", label: "Tab style", desc: "How the open-file tabs look.", type: "select", options: [["classic", "Classic"], ["pills", "Pills"], ["underline", "Underline"], ["minimal", "Minimal"]] },
+  { key: "tabClose", label: "Close button on tabs", desc: "When the x on a tab shows. Middle-click and Alt+W close tabs either way.", type: "select", options: [["hover", "On hover and on the open tab"], ["always", "Always"], ["never", "Never"]] },
+  { key: "tabIcons", label: "File icons on tabs", desc: "Show the file-type icon on each tab.", type: "bool" },
+  { key: "tabWrap", label: "Wrap tabs", desc: "Show every tab, on more than one row if needed, instead of scrolling sideways.", type: "bool" },
+  { key: "showBreadcrumbs", label: "Breadcrumbs", desc: "The path and the current function shown above the code.", type: "bool" },
+  { key: "runButtons", label: "Run and Debug buttons", desc: "Show the buttons in the title bar with their names, or as icons only.", type: "select", options: [["text", "Icon and name"], ["icons", "Icon only"]] },
+  { key: "statusHidden", label: "Status bar items", desc: "Untick the ones you do not want in the status bar.", type: "checks", items: () => tweaks.statusItems() },
+  { key: "clock", label: "Clock", desc: "A clock in the status bar.", type: "select", options: [["off", "Off"], ["24", "24-hour"], ["12", "12-hour"]] },
+  { key: "greetingName", label: "Your name", desc: "Shown in a greeting on the Home page, like \"Good morning, Sam\". Leave it empty for no greeting. It stays in this browser.", type: "text" },
+  { key: "customCss", label: "Your own CSS", desc: "Restyle anything. For example: #tabs { height: 30px } or .tab.active { font-weight: 600 }. Applied as you type; clear it to undo.", type: "css", placeholder: "/* your CSS */" },
+  { key: "tabSize", label: "Indent size", desc: "Number of spaces a tab is worth.", type: "select", options: [[2, "2 spaces"], [4, "4 spaces"], [8, "8 spaces"]] },
+  { key: "wordWrap", label: "Word wrap", desc: "Wrap long lines instead of scrolling sideways. Toggle with Alt+Z.", type: "bool" },
+  { key: "langTabSize", label: "Indent size per language", desc: "Override the indent size for some languages, for example 2 spaces for web pages and JavaScript and 4 for Python.", type: "langmap" },
+  { key: "centered", label: "Centered editor", desc: "Keep the code in a centered column on wide screens, with space on both sides.", type: "bool" },
+  { key: "centeredWidth", label: "Centered width", desc: "How wide the centered column is.", type: "select", options: [[800, "Narrow"], [1000, "Medium"], [1200, "Wide"]] },
+  { key: "cursorColor", label: "Cursor color", desc: "Your own color for the text cursor.", type: "color", fallback: () => effectiveTheme().c.accent },
+  { key: "selectionColor", label: "Selection color", desc: "Your own color for selected text (drawn see-through).", type: "color", fallback: () => effectiveTheme().c.accent },
+  { key: "inlayHints", label: "Inlay hints", desc: "Show parameter names and types inline in JavaScript and TypeScript code, in a faint font. \"While holding\" shows them only while you hold Ctrl+Alt.", type: "select", options: [["off", "Off"], ["on", "On"], ["hold", "While holding Ctrl+Alt"]] },
+  { key: "inlayParams", label: "Inlay hints: parameter names", desc: "Which arguments get their parameter name shown.", type: "select", options: [["none", "None"], ["literals", "Only for literal values"], ["all", "All arguments"]] },
+  { key: "inlayTypes", label: "Inlay hints: types", desc: "Show the types the compiler works out for variables, parameters and return values.", type: "bool" },
+  { key: "useTabs", label: "Indent with tabs", desc: "Use tab characters instead of spaces when you indent.", type: "bool" },
+  { key: "rulers", label: "Rulers", desc: "Thin vertical lines at a column, to keep lines short.", type: "select", options: [["none", "None"], ["80", "At 80"], ["100", "At 100"], ["120", "At 120"], ["80,120", "At 80 and 120"]] },
+  { key: "errorLens", label: "Error Lens", desc: "Show each problem's message at the end of its line, so you see it without hovering.", type: "select", options: [["off", "Off"], ["errors", "Errors"], ["all", "Errors and warnings"]] },
+  { key: "cursorBlinking", label: "Cursor blinking", desc: "How the text cursor blinks.", type: "select", options: [["smooth", "Smooth"], ["blink", "Blink"], ["phase", "Fade"], ["expand", "Expand"], ["solid", "Do not blink"]] },
+  { key: "cursorWidth", label: "Cursor width", desc: "Thickness of the line cursor, in pixels.", type: "select", options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"]] },
+  { key: "lineHighlight", label: "Current line highlight", desc: "How the line with the cursor stands out.", type: "select", options: [["all", "Line and number"], ["line", "Line"], ["gutter", "Number only"], ["none", "None"]] },
+  { key: "guides", label: "Guides", desc: "Faint lines that show indentation and which brackets belong together.", type: "select", options: [["both", "Indentation and brackets"], ["indent", "Indentation"], ["none", "None"]] },
+  { key: "folding", label: "Code folding", desc: "Arrows next to the line numbers that fold blocks of code.", type: "bool" },
+  { key: "minimapSide", label: "Minimap side", desc: "Which edge of the editor the minimap sits on.", type: "select", options: [["right", "Right"], ["left", "Left"]] },
+  { key: "scrollbarSize", label: "Scroll bars", desc: "Thickness of the editor's scroll bars.", type: "select", options: [["thin", "Thin"], ["normal", "Normal"], ["thick", "Thick"]] },
+  { key: "fontWeight", label: "Code font weight", desc: "How heavy the code font is.", type: "select", options: [["300", "Light"], ["400", "Regular"], ["500", "Medium"], ["600", "Semibold"]] },
+  { key: "letterSpacing", label: "Letter spacing", desc: "Extra space between characters in the editor.", type: "select", options: [[0, "Normal"], [0.3, "A little"], [0.6, "More"], [1, "Wide"]] },
+  { key: "autoClose", label: "Close brackets and quotes", desc: "Type the closing bracket or quote for you.", type: "select", options: [["languageDefined", "Yes"], ["beforeWhitespace", "Only before a space"], ["never", "Never"]] },
+  { key: "suggestWhileTyping", label: "Suggest while typing", desc: "Show completions as you type. Off, they only appear with Ctrl+Space.", type: "bool" },
+  { key: "acceptOnEnter", label: "Enter accepts a suggestion", desc: "Off, only Tab accepts it and Enter always starts a new line.", type: "bool" },
+  { key: "hoverDelay", label: "Hover pop-ups", desc: "How soon the pop-up with docs and errors appears when you point at code.", type: "select", options: [[150, "Fast"], [300, "Normal"], [800, "Slow"], [0, "Off"]] },
+  { key: "multiCursorKey", label: "Add a cursor with", desc: "Hold this key and click to add another cursor. The other one then opens links and definitions.", type: "select", options: [["alt", "Alt + click"], ["ctrlCmd", "Ctrl + click (Cmd on a Mac)"]] },
+  { key: "trimOnSave", label: "Trim trailing spaces on save", desc: "Remove spaces at the ends of lines when you press Ctrl+S.", type: "bool" },
+  { key: "finalNewline", label: "End files with a newline on save", desc: "Make sure the file ends with exactly one empty line when you press Ctrl+S.", type: "bool" },
+  { key: "vimMode", label: "Vim keys", desc: "Edit with Vim key bindings: modes, motions, operators, registers, macros, and :w to save. The mode shows in the status bar.", type: "bool" },
+  { key: "zenFullscreen", label: "Zen mode uses full screen", desc: "Also make the browser full screen in Zen mode (Ctrl+Alt+Z).", type: "bool" },
+  { key: "runOnSave", label: "Run on save", desc: "Run the file each time you press Ctrl+S.", type: "bool" },
+  { key: "testsOnSave", label: "Run tests on save", desc: "Run the project's Python tests each time you press Ctrl+S in a Python file.", type: "bool" },
+  { key: "updateRefs", label: "Update references when moving files", desc: "When you rename or move a file, fix the imports, links and images that point to it.", type: "select", options: [["ask", "Ask each time"], ["always", "Always"], ["never", "Never"]] },
+  { key: "localHistory", label: "Local history", desc: "Keep earlier versions of every file as you edit, save and delete. File > Local History shows them. Stored in this browser.", type: "bool" },
+  { key: "clipboardHistory", label: "Clipboard history", desc: "Remember the last 40 things you copied or cut in Dexna, for Paste from Clipboard History (Ctrl+Shift+Alt+V). Stored in this browser.", type: "bool" },
+  { key: "formatOnSave", label: "Format on save and run", desc: "Format the file when you press Ctrl+S and before running it. Python uses black, Lua uses StyLua, SQL uses sql-formatter.", type: "bool" },
+  { key: "onlineRunners", label: "Online runners", desc: "C#, Java, C, C++, Go, Rust, Kotlin, PHP, Ruby and others cannot run in a browser. Dexna sends the file and the input you type to a public compiler (godbolt.org, ce.judge0.com or wandbox.org). Off, everything stays on your device.", type: "bool" },
+  { key: "autoLint", label: "Live linting", desc: "Check Python code with pyflakes as you type and underline problems.", type: "bool" },
+  { key: "lineLength", label: "Formatter line length", desc: "Maximum line length for black and isort. Lua and SQL formatting use it as a guide too.", type: "number", min: 40, max: 200 },
+  { key: "autoInstall", label: "Auto-install imports", desc: "When you run Python code, install missing packages from PyPI automatically.", type: "bool" },
+  { key: "clearOnRun", label: "Clear on run", desc: "Clear the terminal each time you run a program.", type: "bool" },
+  { key: "inlineplots", label: "Inline plots", desc: "Also show matplotlib figures inside the terminal, not just in the Plots tab.", type: "bool" },
 ];
-const SETTING_CATS = ["Appearance", "Background and effects", "Extras", "Layout", "Editor", "Files", "Languages", "Python", "Terminal", "Data and privacy"];
-const settingsUI = { query: "" };
 
 const LOOK_KEYS = new Set(["bgEffect", "bgSolid", "bgIntensity", "bgSpeed", "glass", "glassBlur", "bgImageBlur", "cursorEffect", "corners", "uiFont", "editorFont"]);
 /** Change a setting while a slider is being dragged: apply it, but do not redraw the settings page. */
@@ -5040,155 +5040,33 @@ function applyInlayHints() {
   }
 }
 
-function renderSettingsPage() {
-  const root = $("#settings-page");
-  if (!root.querySelector(".sp-head")) {
-    const input = h("input", { class: "sp-search", placeholder: "Search settings", spellcheck: "false", value: settingsUI.query });
-    input.addEventListener("input", () => { settingsUI.query = input.value; renderSettingsBody(); });
-    root.append(h("div", { class: "sp-head" }, input, h("span", { class: "sp-count" }),
-      h("button", { class: "btn sm", title: "Edit your settings as JSON", onclick: () => prefs.openUserJson() }, icon("code"), "settings.json"),
-      h("button", { class: "btn sm", title: "Settings that apply to this project only", onclick: () => prefs.openProjectJson() }, icon("folder"), "Project settings"),
-      h("button", { class: "btn sm", title: "Switch between sets of settings", onclick: () => prefs.pickProfile() }, icon("user"), "Profiles")), h("div", { class: "sp-body" }));
-  }
-  const input = root.querySelector(".sp-search");
-  if (input.value !== settingsUI.query) input.value = settingsUI.query;
-  renderSettingsBody();
-}
-
-function settingItem(sd) {
-  const modified = sd.key in DEFAULT_SETTINGS && JSON.stringify(settings[sd.key]) !== JSON.stringify(DEFAULT_SETTINGS[sd.key]); // lists and maps compare by content
-  let control;
-  if (sd.type === "theme") {
-    const tile = (t) => h("button", { class: "theme-tile" + (settings.theme === t.id ? " on" : ""), title: t.name, onclick: () => setSetting("theme", t.id) },
-      h("span", { class: "tt-prev", style: { background: t.c.bg, color: t.c.fg } },
-        h("i", { style: { background: t.c.keyword } }), h("i", { style: { background: t.c.string } }), h("i", { style: { background: t.c.func } }), h("i", { style: { background: t.c.number } })),
-      h("span", { class: "tt-name" }, t.name));
-    control = h("div", { class: "theme-grid-wrap" },
-      h("div", { class: "theme-group" }, "Automatic"),
-      h("div", { class: "theme-grid" }, h("button", { class: "theme-tile" + (settings.theme === "auto" ? " on" : ""), onclick: () => setSetting("theme", "auto"), title: "Follow your system's light or dark setting" },
-        h("span", { class: "tt-prev auto" }, h("b", {}, "Aa"), h("b", { class: "l" }, "Aa")), h("span", { class: "tt-name" }, "Follow system"))),
-      h("div", { class: "theme-group" }, "Dark"), h("div", { class: "theme-grid" }, THEMES.filter((t) => t.type === "dark" && !t.custom).map(tile)),
-      h("div", { class: "theme-group" }, "Light"), h("div", { class: "theme-grid" }, THEMES.filter((t) => t.type === "light" && !t.custom).map(tile)),
-      h("div", { class: "theme-group" }, "Yours"), h("div", { class: "theme-grid" }, ...THEMES.filter((t) => t.custom).map((t) => { const el = tile(t); el.title = t.name + ". Double-click to edit"; el.ondblclick = () => more.editTheme(t); return el; }),
-        h("button", { class: "theme-tile new", title: "Make your own theme, starting from the current one", onclick: () => cmdById("theme-new").run() }, h("span", { class: "tt-prev new" }, icon("plus")), h("span", { class: "tt-name" }, "New theme"))));
-  } else if (sd.type === "looks") {
-    control = h("div", { class: "look-grid" }, look.LOOKS.map((l) => look.lookCard(l)));
-  } else if (sd.type === "swatches") {
-    const cur = settings.bgEffect === "solid" ? (settings.bgSolid || "").toLowerCase() : null;
-    const pick = (c) => { if (settings.bgEffect !== "solid") settings.bgIntensity = 100; settings.bgSolid = c; setSetting("bgEffect", "solid"); };
-    control = h("div", { class: "si-swatches" }, sd.swatches.map(([c, name]) => h("button", { class: "si-swatch" + (cur === c ? " on" : ""), title: name, "aria-label": name, style: { background: c }, onclick: () => pick(c) })),
-      h("label", { class: "si-swatch si-swatch-any" + (cur && !sd.swatches.some(([c]) => c === cur) ? " on" : ""), title: "Any color" }, h("input", { type: "color", "aria-label": "Any color", value: settings.bgSolid || "#1e4fd8", onchange: (e) => pick(e.target.value.toLowerCase()) })));
-  } else if (sd.type === "range") {
-    const out = h("span", { class: "si-range-val" }, settings[sd.key] + (sd.unit ?? ""));
-    control = h("div", { class: "si-range" }, h("input", { type: "range", min: sd.min, max: sd.max, step: sd.step || 1, value: settings[sd.key],
-      oninput: (e) => { out.textContent = e.target.value + (sd.unit ?? ""); setSettingLive(sd.key, +e.target.value); },
-      onchange: (e) => setSettingLive(sd.key, +e.target.value) }), out); // no redraw, so the slider keeps focus
-  } else if (sd.type === "color") {
-    const v = settings[sd.key] || (sd.fallback ? sd.fallback() : effectiveTheme().c.accent);
-    control = h("div", { class: "si-color" }, h("input", { type: "color", value: v, onchange: (e) => setSetting(sd.key, e.target.value) }),
-      h("span", { class: "muted small" }, settings[sd.key] ? settings[sd.key] : "The theme's own"),
-      settings[sd.key] ? h("button", { class: "btn sm", onclick: () => setSetting(sd.key, "") }, "Use the theme's") : null);
-  } else if (sd.type === "checks") {
-    const items = sd.items ? sd.items() : $$("#activitybar [data-view]").map((b) => [b.dataset.view, b.title || b.dataset.view]);
-    control = h("div", { class: "si-checks" }, items.map(([id, label]) => h("label", { class: "si-check" },
-      h("input", { type: "checkbox", checked: !(settings[sd.key] || []).includes(id), onchange: (e) => setSetting(sd.key, e.target.checked ? settings[sd.key].filter((x) => x !== id) : [...(settings[sd.key] || []), id]) }),
-      h("span", {}, label.replace(/ \(.*\)$/, "")))));
-  } else if (sd.type === "assoc") {
-    const cur = Object.entries(settings[sd.key] || {});
-    const langs = monaco ? monaco.languages.getLanguages().filter((l) => l.aliases?.length).map((l) => [l.id, l.aliases[0]]).sort((a, b) => a[1].localeCompare(b[1])) : [];
-    const write = (rows) => setSetting(sd.key, Object.fromEntries(rows.filter(([g, l]) => g.trim() && l)));
-    const rows = cur.map(([g, l], i) => h("div", { class: "si-assoc-row" },
-      h("input", { value: g, spellcheck: "false", placeholder: "*.ext", onchange: (e) => { const r = [...cur]; r[i] = [e.target.value.trim(), l]; write(r); } }),
-      h("span", { class: "muted" }, "opens as"),
-      h("select", { onchange: (e) => { const r = [...cur]; r[i] = [g, e.target.value]; write(r); } }, langs.map(([id, name]) => h("option", { value: id, selected: id === l }, name))),
-      h("button", { class: "btn icon sm", title: "Remove", onclick: () => write(cur.filter((_, j) => j !== i)) }, icon("close"))));
-    const pat = h("input", { placeholder: "*.mdx", spellcheck: "false" });
-    const lang = h("select", {}, langs.map(([id, name]) => h("option", { value: id, selected: id === "markdown" }, name)));
-    control = h("div", { class: "si-assoc" }, rows, h("div", { class: "si-assoc-row" }, pat, h("span", { class: "muted" }, "opens as"), lang,
-      h("button", { class: "btn sm", onclick: () => { if (pat.value.trim()) write([...cur, [pat.value.trim(), lang.value]]); } }, "Add")));
-  } else if (sd.type === "action") {
-    control = h("button", { class: "btn primary", onclick: sd.run }, sd.btn);
-  } else if (sd.type === "text") {
-    control = h("input", { class: "si-text", value: settings[sd.key] || "", maxlength: 40, spellcheck: "false", onchange: (e) => setSetting(sd.key, e.target.value.trim()) });
-  } else if (sd.type === "langmap") {
-    const LANGS = [["python", "Python"], ["javascript", "JavaScript"], ["typescript", "TypeScript"], ["html", "HTML"], ["css", "CSS"], ["json", "JSON"], ["markdown", "Markdown"], ["lua", "Lua"], ["sql", "SQL"], ["csharp", "C#"], ["java", "Java"], ["cpp", "C and C++"], ["go", "Go"], ["rust", "Rust"], ["yaml", "YAML"]];
-    const cur = settings[sd.key] || {};
-    control = h("div", { class: "si-langmap" }, LANGS.map(([id, label]) => h("label", {}, h("span", {}, label),
-      h("select", { onchange: (e) => { const next = { ...(settings[sd.key] || {}) }; if (+e.target.value) next[id] = +e.target.value; else delete next[id]; if (id === "cpp") { if (+e.target.value) next.c = +e.target.value; else delete next.c; } setSetting(sd.key, next); } },
-        [[0, "Default"], [2, "2"], [4, "4"], [8, "8"]].map(([v, l]) => h("option", { value: v, selected: (cur[id] || 0) == v }, l))))));
-  } else if (sd.type === "css") {
-    const ta = h("textarea", { class: "si-css", spellcheck: "false", rows: 6, placeholder: "/* your CSS */" });
-    ta.value = settings[sd.key] || "";
-    ta.addEventListener("input", debounce(() => setSettingLive(sd.key, ta.value), 300));
-    control = ta;
-  } else if (sd.type === "image") {
-    const thumb = h("span", { class: "si-thumb" });
-    look.imageThumb().then((u) => { if (u) thumb.style.backgroundImage = `url("${u}")`; else thumb.classList.add("empty"); });
-    control = h("div", { class: "si-image" }, thumb, h("button", { class: "btn", onclick: () => look.chooseImage() }, "Choose image..."),
-      h("button", { class: "btn", onclick: () => look.removeImage() }, "Remove"),
-      h("span", { class: "si-or" }, "or"), h("button", { class: "btn", title: "A short video that loops (MP4 or WebM), played muted", onclick: () => look.chooseVideo() }, "Choose video..."),
-      settings.bgEffect === "video" ? h("button", { class: "btn", onclick: () => look.removeVideo() }, "Remove video") : null);
-  } else if (sd.type === "bool") {
-    control = h("label", { class: "si-check" }, h("input", { type: "checkbox", checked: settings[sd.key], onchange: (e) => setSetting(sd.key, e.target.checked) }), h("span", {}, "Enabled"));
-  } else if (sd.type === "select") {
-    if (typeof sd.options === "function") sd = { ...sd, options: sd.options() };
-    control = h("select", { onchange: (e) => setSetting(sd.key, typeof sd.options[0][0] === "number" ? +e.target.value : e.target.value) },
-      sd.options.map(([v, l]) => h("option", { value: v, selected: settings[sd.key] == v }, l)));
-  } else {
-    control = h("input", { type: "number", min: sd.min, max: sd.max, value: settings[sd.key], onchange: (e) => setSetting(sd.key, Math.max(sd.min, Math.min(sd.max, +e.target.value || DEFAULT_SETTINGS[sd.key]))) });
-  }
-  return h("div", { class: "si" + (modified ? " modified" : ""), id: "si-" + sd.key },
-    h("div", { class: "si-title" }, h("span", { class: "si-cat" }, sd.cat + ": "), h("span", {}, sd.label),
-      modified ? h("button", { class: "si-reset", title: "Reset to default", onclick: () => setSetting(sd.key, DEFAULT_SETTINGS[sd.key]) }, "Reset") : null),
-    h("div", { class: "si-desc" }, sd.desc),
-    sd.key in overriddenUser ? h("div", { class: "si-override" }, icon("info"), "This project sets this to ", h("code", {}, JSON.stringify(settings[sd.key])), ". Your own value applies in other projects.", h("button", { class: "btn sm", onclick: () => prefs.openProjectJson() }, "Project settings")) : null,
-    control);
-}
-
-function renderSettingsBody() {
-  const root = $("#settings-page");
-  const body = root.querySelector(".sp-body");
-  const prev = body.querySelector(".sp-main")?.scrollTop || 0;
-  const q = settingsUI.query.trim().toLowerCase();
-  const match = (sd) => !q || `${sd.cat} ${sd.label} ${sd.desc} ${sd.key}`.toLowerCase().includes(q);
-  const dataRows = [
+let settingsUi = null; // the Settings page (settings.js)
+const renderSettingsPage = () => settingsUi?.draw();
+/** What can be done with your settings and data as a whole, for the Backup and data page. */
+const settingsDataRows = () => [
+  ["Keep a copy", [
+    { title: "Export settings", desc: "Download your settings, themes, shortcuts, snippets and looks as one file.", btn: "Export", run: () => tweaks.exportSettings() },
+    { title: "Import settings", desc: "Load a file made with Export settings. Your projects are not touched.", btn: "Import...", run: () => tweaks.importSettings() }]],
+  ["On your other devices", [
+    { title: "Settings Sync: save to GitHub", desc: "Keep your settings, themes, shortcuts and snippets in a secret gist on your GitHub account. Needs GitHub sign-in.", btn: "Upload", run: () => github.syncUpload() },
+    { title: "Settings Sync: load from GitHub", desc: "Replace this browser's settings with the ones you saved to GitHub. Your projects are not touched.", btn: "Download...", run: () => github.syncDownload() }]],
+  ["Keyboard shortcuts", [
     { title: "Keyboard shortcuts", desc: "See every shortcut Dexna offers.", btn: "Show", run: showShortcuts },
-    { title: "Export settings", desc: "Download your settings, themes, shortcuts, snippets and looks as a file, to keep or to use on another device.", btn: "Export", run: () => tweaks.exportSettings() },
-    { title: "Import settings", desc: "Load a file made with Export settings. Your projects are not touched.", btn: "Import...", run: () => tweaks.importSettings() },
-    { title: "Settings Sync: save to GitHub", desc: "Keep your settings, themes, shortcuts and snippets in a secret gist on your GitHub account, to use on your other devices. Needs GitHub sign-in.", btn: "Upload", run: () => github.syncUpload() },
-    { title: "Settings Sync: load from GitHub", desc: "Replace this browser's settings with the ones you saved to GitHub. Your projects are not touched.", btn: "Download...", run: () => github.syncDownload() },
-    { title: "Reset all settings", desc: "Put every setting above back to its default.", btn: "Reset", run: () => { for (const k of Object.keys(DEFAULT_SETTINGS)) settings[k] = DEFAULT_SETTINGS[k]; LS.del("look"); setSetting("theme", settings.theme); toast("Settings reset", "ok"); } },
-    { title: "Delete all local data", desc: "Remove every project, setting and history entry Dexna stored in this browser. Download anything you want to keep first.", btn: "Delete...", danger: true, run: resetEverything },
-  ].filter((r) => !q || `data privacy ${r.title} ${r.desc}`.toLowerCase().includes(q));
-
-  const sections = [];
-  let found = 0;
-  const nav = [];
-  for (const cat of SETTING_CATS) {
-    const items = cat === "Data and privacy" ? dataRows : SETTINGS_SCHEMA.filter((x) => x.cat === cat && match(x));
-    if (!items.length) continue;
-    found += items.length;
-    nav.push([cat, items.length]);
-    sections.push(h("section", { class: "sp-sec", id: "sp-" + cat.replace(/\W+/g, "-") }, h("h2", {}, cat),
-      cat === "Data and privacy"
-        ? items.map((r) => h("div", { class: "si si-row" }, h("div", {}, h("div", { class: "si-title" }, r.title), h("div", { class: "si-desc" }, r.desc)),
-          h("button", { class: "btn", style: r.danger ? { color: "var(--stop)" } : null, onclick: r.run }, r.btn)))
-        : items.map(settingItem)));
-  }
-  root.querySelector(".sp-count").textContent = q ? `${found} setting${found === 1 ? "" : "s"} found` : "";
-  const navEl = h("nav", { class: "sp-nav" }, nav.map(([cat, n], i) => h("button", { class: i === 0 ? "active" : "", "data-sec": "sp-" + cat.replace(/\W+/g, "-"), onclick: () => root.querySelector("#sp-" + cat.replace(/\W+/g, "-"))?.scrollIntoView({ block: "start", behavior: "smooth" }) },
-    h("span", {}, cat), h("span", { class: "n" }, n))));
-  const main = h("div", { class: "sp-main" }, sections.length ? sections : h("div", { class: "empty" }, "No settings match your search."));
-  main.addEventListener("scroll", () => {
-    let cur = null;
-    const top = main.getBoundingClientRect().top;
-    for (const sec of main.querySelectorAll(".sp-sec")) if (sec.getBoundingClientRect().top - top <= 48) cur = sec.id;
-    navEl.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.sec === (cur || navEl.firstChild?.dataset?.sec)));
-  });
-  body.replaceChildren(navEl, main);
-  // put the list back exactly where it was, without animating (changing a setting redraws it)
-  main.scrollTo({ top: prev, behavior: "instant" });
-  main.dispatchEvent(new Event("scroll"));
+    { title: "Change a shortcut", desc: "Give any command the keys you like.", btn: "Change...", run: () => cmdById("keys-change").run() }]],
+  ["Start over", [
+    { title: "Reset all settings", desc: "Put every setting back to its default. Your projects are not touched.", btn: "Reset...", danger: true, run: resetAllSettings },
+    { title: "Delete all local data", desc: "Remove every project, setting and history entry Dexna stored in this browser. Download anything you want to keep first.", btn: "Delete...", danger: true, run: resetEverything }]],
+];
+async function resetAllSettings() {
+  if (!(await confirmDialog({ title: "Reset all settings", message: "This puts every setting back to its default. Your projects, themes, shortcuts and snippets stay.", okLabel: "Reset settings", danger: true }))) return;
+  overriddenUser = {}; // applyProjectSettings puts this project's own values back
+  LS.del("look");
+  const changed = Object.keys(DEFAULT_SETTINGS).filter((k) => JSON.stringify(settings[k]) !== JSON.stringify(DEFAULT_SETTINGS[k]));
+  for (const k of changed) settings[k] = structuredClone(DEFAULT_SETTINGS[k]);
+  for (const k of changed) applySettingChange(k, settings[k], { save: false });
+  applyProjectSettings();
+  saveSettings();
+  toast("Settings reset", "ok");
 }
 
 async function resetEverything() {
@@ -5564,6 +5442,13 @@ joy = createJoy(API);
 COMMANDS.push(...joy.commands);
 Object.assign(API, { SETTINGS_SCHEMA, DEFAULT_SETTINGS, userSettings, applyProjectSettings, themes: () => THEMES });
 prefs = createPrefs(API);
+settingsUi = createSettings(API, {
+  settings, defaults: DEFAULT_SETTINGS, schema: SETTINGS_SCHEMA, effects: EFFECTS, overridden: () => overriddenUser, set: setSetting, setLive: setSettingLive, themes: () => THEMES,
+  get look() { return look; }, dataRows: settingsDataRows, editTheme: (t) => more.editTheme(t), show: (to) => showSettings(true, to),
+  openUserJson: () => prefs.openUserJson(), openProjectJson: () => prefs.openProjectJson(), pickProfile: () => prefs.pickProfile(),
+});
+COMMANDS.push(...settingsUi.commands);
+API.openSettings = (to) => showSettings(true, typeof to === "string" ? { page: to } : to);
 COMMANDS.push(...prefs.commands);
 pkgs = createPkgs({ ...API, get project() { return project; }, get editor() { return editor; }, get monaco() { return monaco; }, rerender: () => renderPackagesView() });
 API.runWith = (path, mode) => runFile({ path, mode });
@@ -5860,7 +5745,7 @@ function showLanguageGuide() {
     }
   }
   openModal(h("div", { class: "modal wide" }, h("div", { class: "modal-head" }, "Languages"), h("div", { class: "modal-body" }, body),
-    h("div", { class: "modal-foot" }, h("button", { class: "btn", onclick: () => { closeOverlay(); showSettings(true, "online"); } }, "Online settings"), h("button", { class: "btn primary", onclick: () => closeOverlay() }, "Close"))));
+    h("div", { class: "modal-foot" }, h("button", { class: "btn", onclick: () => { closeOverlay(); showSettings(true, { key: "onlineRunners" }); } }, "Online settings"), h("button", { class: "btn primary", onclick: () => closeOverlay() }, "Close"))));
 }
 
 function showAbout() {

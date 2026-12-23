@@ -336,7 +336,7 @@ export function createPower(A) {
   }
   function pasteFromHistory() {
     const target = activeEditor();
-    if (!A.settings.clipboardHistory) return toast("Clipboard history is off (Settings > Editor).");
+    if (!A.settings.clipboardHistory) return toast("Clipboard history is off (Settings > Files and saving).");
     if (!clips.length) return toast("Nothing copied yet. Text you copy or cut shows up here.");
     A.quickPick({
       placeholder: "Paste from clipboard history",
@@ -404,7 +404,7 @@ export function createPower(A) {
   function beforeOverwrite(path, reason) { if (A.project.files[path] != null) return snapshot(path, A.textOf(path), reason); }
   async function timeline(path = A.currentPath()) {
     if (!path) return toast("Open a file first.");
-    if (!A.settings.localHistory) return toast("Local history is off (Settings > Editor).");
+    if (!A.settings.localHistory) return toast("Local history is off (Settings > Files and saving).");
     const snaps = (await historyStore.list(A.project.id)).filter((s) => s.path === path);
     const now = A.textOf(path);
     if (!snaps.length) return toast(`No local history for ${path} yet. Dexna saves a version when you start editing, every few minutes while you type, and when you press Ctrl+S.`);

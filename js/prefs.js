@@ -51,7 +51,7 @@ export function createPrefs(A) {
       switch (sd.type) {
         case "bool": p = { type: "boolean" }; break;
         case "number": case "range": p = { type: "number", minimum: sd.min, maximum: sd.max }; break;
-        case "select": p = opts ? { enum: opts.map(([v]) => v), enumDescriptions: opts.map(([, l]) => l) } : {}; break;
+        case "select": case "backgrounds": p = opts ? { enum: opts.map(([v]) => v), enumDescriptions: opts.map(([, l]) => l) } : {}; break;
         case "theme": p = { enum: ["auto", ...A.themes().map((t) => t.id)], enumDescriptions: ["Follow system", ...A.themes().map((t) => t.name)] }; break;
         case "color": p = { type: "string", pattern: "^(#[0-9a-fA-F]{6})?$", patternErrorMessage: "A color like #4c8dff, or an empty string for the default" }; break;
         case "checks": p = { type: "array", items: { type: "string" }, uniqueItems: true }; break;

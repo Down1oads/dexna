@@ -10,6 +10,8 @@ import { makeCalm, CALM } from "./calm.js";
 import { makeCalmPixel, CALMPIXEL } from "./calmpixel.js";
 import { makeFade, FADE } from "./fade.js";
 import { makeScenes3, SCENES3 } from "./scenes3.js";
+import { makeScenes4, SCENES4 } from "./scenes4.js";
+import { createPreviews } from "./bgpreview.js";
 
 /* =====================================================================
  * Choices
@@ -22,7 +24,7 @@ export const EFFECTS = [
   ["warp", "Hyperspace"], ["galaxy", "Spiral galaxy"], ["meteors", "Meteor shower"], ["topo", "Topographic map"], ["circuit", "Circuit board"], ["hexgrid", "Hex grid pulses"],
   ["shards", "Glass shards"], ["beams", "Light beams"], ["clouds", "Drifting clouds"], ["rainglass", "Rain on glass"], ["lightning", "Thunderstorm"], ["dna", "DNA helix"],
   ["orbits", "Orbits"], ["mesh", "Gradient mesh"], ["bokeh", "Bokeh lights"], ["equalizer", "Equalizer"],
-  ...SCENES, ...SCENES2, ...COZY, ...FLOW, ...FLOW2, ...MINIMAL, ...CALM, ...CALMPIXEL, ...FADE, ...SCENES3,
+  ...SCENES, ...SCENES2, ...COZY, ...FLOW, ...FLOW2, ...MINIMAL, ...CALM, ...CALMPIXEL, ...FADE, ...SCENES3, ...SCENES4,
   ["image", "Your image"], ["video", "Your video"],
 ];
 // alphabetical by name, with None first and your own image and video last
@@ -185,6 +187,24 @@ export const LOOKS = [
   { id: "stainedglass", name: "Stained glass", desc: "Glowing panes with sunlight moving across them", theme: "catppuccin-mocha", set: { bgEffect: "stainedglass", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
   { id: "truchet", name: "Truchet", desc: "Arcs that join into paths, tiles turning now and then", theme: "night-owl", set: { bgEffect: "truchet", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
   { id: "kaleido", name: "Kaleidoscope", desc: "Slowly turning mirrored shapes", theme: "dracula", set: { bgEffect: "kaleido", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "birch", name: "Birch wood", desc: "White trunks in the mist and leaves drifting down", theme: "everforest-light", set: { bgEffect: "birch", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "sunflowers", name: "Sunflower field", desc: "Rows of sunflowers swaying in the wind", theme: "solarized-light", set: { bgEffect: "sunflowers", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "savanna", name: "Savanna", desc: "Giraffes and acacias in front of a big low sun", theme: "ember", set: { bgEffect: "savanna", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "glacier", name: "Glacier bay", desc: "Icebergs floating past snowy peaks", theme: "nord", set: { bgEffect: "glacier", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "reef", name: "Coral reef", desc: "Corals, sunbeams and schools of fish", theme: "deep-sea", set: { bgEffect: "reef", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "earth", name: "Earth from orbit", desc: "City lights turning below, and a space station going by", theme: "dexna-dark", set: { bgEffect: "earth", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "nebula", name: "Nebula", desc: "Slow clouds of glowing gas", theme: "shades-of-purple", set: { bgEffect: "nebula", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "canal", name: "Canal houses", desc: "Old houses with lit windows, mirrored in the water", theme: "kanagawa", set: { bgEffect: "canal", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "ferris", name: "Ferris wheel", desc: "A fair at night, with colored lights", theme: "palenight", set: { bgEffect: "ferris", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "fogbridge", name: "Bridge in the fog", desc: "A red bridge above rolling fog, with cars crossing", theme: "horizon", set: { bgEffect: "fogbridge", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "ridgelines", name: "Ridgelines", desc: "Lines that rise into moving peaks", theme: "mono-black", set: { bgEffect: "ridgelines", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "cubes", name: "Rising cubes", desc: "A field of cubes going up and down in waves", theme: "material-ocean", set: { bgEffect: "cubes", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "halftone", name: "Halftone", desc: "Dots that swell and shrink", theme: "github-light", set: { bgEffect: "halftone", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "spirograph", name: "Spirograph", desc: "Looping figures drawn one after another", theme: "andromeda", set: { bgEffect: "spirograph", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "cells", name: "Cells", desc: "Soft cells that drift and push", theme: "mint", set: { bgEffect: "cells", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "turing", name: "Turing pattern", desc: "A pattern that grows back when it is wiped away. Click to add to it", theme: "sonokai", set: { bgEffect: "turing", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "maze", name: "Maze", desc: "Mazes that are carved, searched and solved", theme: "one-dark", set: { bgEffect: "maze", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
+  { id: "attractor", name: "Strange attractor", desc: "A formula traced by thousands of points", theme: "midnight", set: { bgEffect: "attractor", bgIntensity: 95, bgSpeed: 35, glass: 64, glassBlur: false, corners: "round", cursorEffect: "none", accentColor: "" } },
   { id: "dawn", name: "Soft light", desc: "A slowly shifting light gradient", theme: "rose-pine-dawn", set: { bgEffect: "gradient", bgIntensity: 90, bgSpeed: 30, glass: 62, glassBlur: true, corners: "round", cursorEffect: "none", accentColor: "" } },
 ];
 // alphabetical by name, with Classic (no effects) first
@@ -240,14 +260,14 @@ function makeEffects() {
     ...makeCalm(),
     ...makeCalmPixel(),
     ...makeFade(),
-    ...makeScenes3(),
+    ...makeScenes3(), ...makeScenes4(),
     aurora: {
       lowRes: 0.2,
       init(s) { s.blobs = s.colors.slice(0, 5).map((c, i) => ({ c, ph: rand(0, 6.3), wx: rand(0.05, 0.12), wy: rand(0.04, 0.1), r: rand(0.38, 0.62), x0: (i + 0.5) / 5, y0: rand(0.2, 0.8) })); },
       draw(ctx, s, t) {
         const { w, h } = s;
         ctx.clearRect(0, 0, w, h);
-        ctx.globalCompositeOperation = s.dark ? "lighter" : "multiply";
+        ctx.globalCompositeOperation = s.dark ? "screen" : "multiply"; // screen keeps its colors where the lights overlap; adding them up went white
         for (const b of s.blobs) {
           const x = (b.x0 + Math.sin(t * b.wx + b.ph) * 0.28) * w, y = (b.y0 + Math.cos(t * b.wy + b.ph * 1.3) * 0.3) * h;
           const r = b.r * Math.max(w, h);
@@ -1158,8 +1178,8 @@ export function createLook(A) {
     if (!fxOn()) { if (backdrop) await backdrop.set({ effect: "none", intensity: 0 }); return; }
     backdrop ||= createBackdrop();
     const ok = await backdrop.set({ effect: st.bgEffect, intensity: Math.max(0.05, Math.min(1, (st.bgIntensity ?? 60) / 100)), speed: ((st.bgSpeed ?? 40) / 40), imageBlur: st.bgImageBlur || 0, solid: st.bgSolid, ...themeColors() });
-    if (!ok && st.bgEffect === "video") A.toast("Pick a video for the background in Settings > Background and effects.");
-    if (!ok && st.bgEffect === "image") A.toast("Pick an image for the background in Settings > Background and effects.");
+    if (!ok && st.bgEffect === "video") A.toast("Pick a video for the background in Settings > Background.");
+    if (!ok && st.bgEffect === "image") A.toast("Pick an image for the background in Settings > Background.");
   }
 
   async function chooseImage() {
@@ -1202,7 +1222,7 @@ export function createLook(A) {
     for (const [k, v] of Object.entries(look.set)) A.settings[k] = v;
     if (look.theme && A.themeExists(look.theme)) A.setSetting("theme", look.theme);
     else A.setSetting("bgEffect", A.settings.bgEffect); // saves and re-applies everything
-    A.toast(`${look.name} look on. Change any part of it in Settings > Background and effects.`, "ok");
+    A.toast(`${look.name} look on. Change any part of it in Settings > Background.`, "ok");
   }
   function pickLook() {
     A.quickPick({
@@ -1211,142 +1231,50 @@ export function createLook(A) {
         .map((l) => ({ label: l.name, detail: l.desc, desc: A.LS.get("look", "") === l.id ? "current" : "", run: () => applyLook(l) })),
     });
   }
-  /** Small preview card for a look, drawn from its theme's colours. */
+  /* ---------------- pictures of backgrounds and looks (used in Settings) ---------------- */
+  const previews = createPreviews(makeEffects);
+  /** The colours a background is drawn with: the app's own, or those of the theme `id` with an accent of its own. */
+  function paletteFor(id, accent, solid) {
+    const own = id && A.themeById(id), t = own || A.effectiveTheme(), c = t.c;
+    const main = own ? accent || c.accent : A.settings.accentColor || c.accent; // not the one on screen: Chroma keeps changing that
+    return { id: t.id, colors: [main, c.keyword, c.func, c.string, c.type, c.number], fg: c.fg, bg: c.bg, dark: t.type === "dark", solid: solid || A.settings.bgSolid };
+  }
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || root.classList.contains("reduce-motion");
+  const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); e.target.dxShow?.(); } }, { rootMargin: "200px" });
+  /** A picture of a background that draws itself when it scrolls into view, and plays while the pointer is on `hover`. */
+  function backgroundArt(effect, pal, hover) {
+    const el = A.h("span", { class: "bgp", style: { background: pal.bg } });
+    if (!effect || effect === "none") return el;
+    const img = A.h("img", { alt: "", draggable: "false" });
+    const show = (url) => { if (url) { img.src = url; el.append(img); } };
+    const known = previews.cached(effect, pal);
+    if (known) show(known); else { el.dxShow = () => previews.picture(effect, pal, show); seen.observe(el); }
+    let stop = null, wait = 0;
+    hover?.addEventListener("pointerenter", (e) => { if (e.pointerType === "touch" || still()) return; clearTimeout(wait); wait = setTimeout(() => { stop?.(); stop = hover.isConnected ? previews.play(effect, pal, el) : null; }, 140); });
+    hover?.addEventListener("pointerleave", () => { clearTimeout(wait); stop?.(); stop = null; });
+    return el;
+  }
+  /** A card for a look: its background in its theme's colours, with a few lines of code on top. */
   function lookCard(l) {
-    const t = (l.theme && A.themeById(l.theme)) || A.effectiveTheme();
-    const c = t.c;
-    const art = {
-      none: `linear-gradient(${c.bg}, ${c.bg})`,
-      aurora: `radial-gradient(circle at 25% 30%, ${c.keyword}88, transparent 55%), radial-gradient(circle at 75% 65%, ${c.func}88, transparent 55%), radial-gradient(circle at 60% 20%, ${c.string}66, transparent 45%)`,
-      stars: `radial-gradient(1.5px 1.5px at 20% 30%, ${c.fg}, transparent), radial-gradient(1px 1px at 60% 70%, ${c.fg}, transparent), radial-gradient(1.5px 1.5px at 80% 20%, ${c.accent}, transparent), radial-gradient(1px 1px at 35% 80%, ${c.fg}, transparent), radial-gradient(1px 1px at 90% 55%, ${c.fg}, transparent), radial-gradient(circle at 70% 30%, ${c.accent}33, transparent 60%)`,
-      particles: `radial-gradient(2px 2px at 20% 40%, ${c.accent}, transparent), radial-gradient(2px 2px at 45% 25%, ${c.keyword}, transparent), radial-gradient(2px 2px at 70% 60%, ${c.func}, transparent), linear-gradient(32deg, transparent 49%, ${c.accent}55 50%, transparent 51%)`,
-      grid: `linear-gradient(transparent 55%, ${c.accent}22 55%), repeating-linear-gradient(90deg, transparent 0 14px, ${c.accent}55 14px 15px), radial-gradient(circle at 50% 50%, ${c.keyword}aa, transparent 18%)`,
-      waves: `radial-gradient(120% 40% at 50% 100%, ${c.accent}66, transparent 70%), radial-gradient(120% 30% at 30% 100%, ${c.func}55, transparent 70%)`,
-      rain: `repeating-linear-gradient(90deg, transparent 0 9px, ${c.accent}44 9px 10px)`,
-      silk: `repeating-linear-gradient(170deg, transparent 0 7px, ${c.accent}44 7px 8px), linear-gradient(90deg, ${c.accent}22, ${c.keyword}33)`,
-      dotsea: `radial-gradient(circle, ${c.accent}aa 1px, transparent 1.6px) 0 40px / 9px 6px, linear-gradient(transparent 50%, ${c.accent}22)`,
-      ripples: `radial-gradient(circle at 65% 55%, transparent 0 14px, ${c.accent}88 15px, transparent 16px 24px, ${c.accent}55 25px, transparent 26px 34px, ${c.accent}33 35px, transparent 36px)`,
-      flow: `repeating-radial-gradient(circle at 30% 120%, transparent 0 6px, ${c.func}33 6px 7px), linear-gradient(120deg, ${c.accent}22, transparent)`,
-      hills: `radial-gradient(120% 40% at 30% 100%, ${c.accent}77, transparent 70%), radial-gradient(90% 35% at 80% 100%, ${c.keyword}66, transparent 70%), radial-gradient(circle at 72% 35%, ${c.func}66, transparent 18%)`,
-      lava: `radial-gradient(circle at 30% 40%, ${c.accent}cc 0 12px, transparent 22px), radial-gradient(circle at 65% 70%, ${c.keyword}bb 0 16px, transparent 26px), radial-gradient(circle at 80% 25%, ${c.func}aa 0 8px, transparent 16px)`,
-      plasma: `conic-gradient(from 40deg at 60% 50%, ${c.accent}77, ${c.keyword}77, ${c.func}77, ${c.string}77, ${c.accent}77)`,
-      ink: `radial-gradient(circle at 30% 60%, ${c.accent}88, transparent 30%), radial-gradient(circle at 55% 45%, ${c.keyword}77, transparent 25%), radial-gradient(circle at 75% 35%, ${c.func}66, transparent 20%)`,
-      snow: `radial-gradient(2px 2px at 20% 30%, #fff, transparent), radial-gradient(3px 3px at 60% 20%, #fff, transparent), radial-gradient(2px 2px at 80% 60%, #fff, transparent), radial-gradient(2px 2px at 40% 75%, #fff, transparent), radial-gradient(3px 3px at 70% 85%, #fff, transparent)`,
-      sakura: `radial-gradient(4px 6px at 25% 30%, #ffb7c5, transparent), radial-gradient(5px 7px at 65% 25%, #ff9eb5, transparent), radial-gradient(4px 6px at 80% 70%, #ffd1dc, transparent), radial-gradient(5px 7px at 45% 80%, #ffb7c5, transparent)`,
-      leaves: `radial-gradient(5px 8px at 25% 30%, #d9622b, transparent), radial-gradient(6px 9px at 65% 55%, #e8a33d, transparent), radial-gradient(5px 8px at 80% 25%, #b8401f, transparent)`,
-      fireflies: `radial-gradient(circle at 25% 65%, #e6ff8cdd 0 2px, #bef05a44 4px, transparent 9px), radial-gradient(circle at 60% 45%, #e6ff8cdd 0 2px, #bef05a44 4px, transparent 9px), radial-gradient(circle at 80% 75%, #e6ff8cbb 0 2px, transparent 7px)`,
-      fireworks: `radial-gradient(circle at 35% 40%, transparent 0 8px, ${c.accent} 9px 10px, transparent 11px), repeating-conic-gradient(from 0deg at 70% 35%, ${c.keyword}aa 0 4deg, transparent 4deg 24deg)`,
-      bubbles: `radial-gradient(circle at 25% 70%, ${c.accent}66 0 9px, transparent 10px), radial-gradient(circle at 70% 40%, ${c.func}55 0 14px, transparent 15px), radial-gradient(circle at 50% 85%, ${c.keyword}55 0 6px, transparent 7px)`,
-      gradient: `linear-gradient(120deg, ${c.accent}66, ${c.keyword}55, ${c.string}55)`,
-      forest: `repeating-linear-gradient(90deg, transparent 0 6px, #0a140fcc 6px 9px, transparent 9px 16px) 0 55% / 100% 45% no-repeat, linear-gradient(#0b1424, #2c4152)`,
-      mountains: `linear-gradient(160deg, transparent 52%, #1b2540 52.5%) 0 0 / 50% 100% no-repeat, linear-gradient(200deg, transparent 52%, #26314f 52.5%) 100% 0 / 50% 100% no-repeat, linear-gradient(#0a0f1f, #4a5878)`,
-      lake: `linear-gradient(transparent 58%, #0b1426dd 58%), linear-gradient(160deg, transparent 50%, #24304d 50.5%) 0 0 / 55% 58% no-repeat, radial-gradient(circle at 62% 20%, #f1f4ff 0 4px, transparent 5px), linear-gradient(#060a18, #3b4a6b)`,
-      sunset: `radial-gradient(circle at 50% 62%, #ffd27a 0 14px, transparent 15px), linear-gradient(transparent 62%, #1a1838 62%), linear-gradient(#140f2e, #5a2a5e 40%, #e0784a 62%)`,
-      desert: `radial-gradient(120% 50% at 30% 100%, #b9733a 60%, transparent 61%), radial-gradient(120% 50% at 80% 100%, #e9b97d 60%, transparent 61%), radial-gradient(circle at 70% 30%, #fff4d0 0 8px, transparent 9px), linear-gradient(#6aa6dc, #fbe4c0)`,
-      city: `repeating-linear-gradient(90deg, #07080f 0 10px, transparent 10px 13px, #0b0d18 13px 20px, transparent 20px 22px) 0 100% / 100% 45% no-repeat, radial-gradient(1px 1px at 30% 70%, #ffd38a, transparent), linear-gradient(#05060f, #3a2f55)`,
-      underwater: `repeating-linear-gradient(100deg, transparent 0 18px, #bfe9ff22 18px 26px), linear-gradient(#0d4466, #020d1a)`,
-      startrails: `repeating-radial-gradient(circle at 50% 10%, transparent 0 5px, #ffffff44 5px 6px), linear-gradient(#03040c, #1d2650)`,
-      meadow: `repeating-linear-gradient(80deg, transparent 0 3px, #4f8a3a 3px 4px) 0 100% / 100% 30% no-repeat, linear-gradient(#7ab8ea, #f4f0d8)`,
-      koi: `radial-gradient(8px 4px at 35% 45%, #f26b1d, transparent), radial-gradient(8px 4px at 65% 65%, #ffffff, transparent), radial-gradient(circle at 75% 30%, #1d4a2c 0 9px, transparent 10px), radial-gradient(#06222a, #020c10)`,
-      jellyfish: `radial-gradient(10px 7px at 35% 40%, #ff8fd8, transparent), radial-gradient(8px 6px at 68% 62%, #8fd3ff, transparent), linear-gradient(#03122a, #010409)`,
-      lanterns: `radial-gradient(circle at 30% 40%, #ffb347 0 3px, #ffb34744 6px, transparent 10px), radial-gradient(circle at 65% 60%, #ffb347 0 4px, #ffb34744 7px, transparent 12px), radial-gradient(circle at 50% 25%, #ffb347 0 2px, transparent 6px), linear-gradient(#05040f, #3a2440)`,
-      waterfall: `linear-gradient(90deg, transparent 44%, #9cc8ffaa 44% 56%, transparent 56%) 0 22% / 100% 50% no-repeat, linear-gradient(90deg, #141b26 44%, transparent 44% 56%, #1d2735 56%) 0 100% / 100% 78% no-repeat, linear-gradient(#08101f, #33465f)`,
-      cabin: `radial-gradient(circle at 62% 70%, #ffc46b 0 3px, #ffc46b55 6px, transparent 14px), linear-gradient(transparent 75%, #c9d4ea 75%), linear-gradient(#050a18, #2c3b5a)`,
-      volcano: `radial-gradient(circle at 50% 42%, #ffb35a 0 3px, #ff6a1f88 8px, transparent 30px), linear-gradient(130deg, transparent 50%, #120c0e 50.5%) 0 0 / 50% 100% no-repeat, linear-gradient(230deg, transparent 50%, #120c0e 50.5%) 100% 0 / 50% 100% no-repeat, linear-gradient(#07060c, #5a2420)`,
-      tropical: `linear-gradient(transparent 74%, #f1dcae 74%), linear-gradient(transparent 50%, #1c8fb0 50%), radial-gradient(circle at 32% 22%, #fff5cf 0 6px, transparent 7px), linear-gradient(#3fa0e0, #e6f6fb)`,
-      northern: `repeating-linear-gradient(90deg, #3dff9a22 0 2px, transparent 2px 5px) 0 15% / 100% 40% no-repeat, linear-gradient(transparent 80%, #03060c 80%), linear-gradient(#02050d, #0f2236)`,
-      train: `repeating-linear-gradient(90deg, #ffd27a 0 4px, #0b0e18 4px 8px) 20% 70% / 60% 4px no-repeat, linear-gradient(transparent 72%, #070a12 72%), linear-gradient(#05070f, #2b3352)`,
-      lighthouse: `linear-gradient(90deg, transparent 20%, #fff2c444 70%, transparent 74%) 0 34% / 100% 8% no-repeat, linear-gradient(90deg, transparent 72%, #d9dde8 72% 76%, transparent 76%) 0 40% / 100% 30% no-repeat, linear-gradient(transparent 66%, #070f1f 66%), linear-gradient(#040812, #213152)`,
-      campfire: `radial-gradient(circle at 50% 86%, #ffe08a 0 3px, #ff8a3d 6px, #ff5a1f55 12px, transparent 30px), linear-gradient(transparent 84%, #0b0a0c 84%), linear-gradient(#03040a, #1a1e2c)`,
-      blackhole: `radial-gradient(circle at 50% 50%, #000 0 10px, #fff1d6 11px, transparent 12px), radial-gradient(ellipse 46px 9px at 50% 50%, #ffb35acc, transparent 70%), radial-gradient(ellipse 18px 16px at 50% 45%, transparent 70%, #ffc27a88 80%, transparent 90%), #020206`,
-      cloudsea: `radial-gradient(circle at 55% 56%, #ffd2a0 0 6px, transparent 7px), radial-gradient(120% 30% at 50% 100%, #5a6690 60%, transparent 61%), linear-gradient(#070b1d, #24305a 40%, #c0708a 62%)`,
-      balloons: `radial-gradient(7px 9px at 30% 40%, #e8505b, transparent), radial-gradient(5px 7px at 65% 30%, #4a90e2, transparent), radial-gradient(6px 8px at 78% 55%, #f39c12, transparent), linear-gradient(transparent 80%, #5f8a5a 80%), linear-gradient(#6aaee6, #fde6c8)`,
-      windfarm: `linear-gradient(90deg, transparent 30%, #ffffff 30% 31%, transparent 31%, transparent 70%, #ffffff 70% 71%, transparent 71%) 0 40% / 100% 40% no-repeat, linear-gradient(transparent 78%, #6a9c55 78%), linear-gradient(#5ea7e6, #f2f6ea)`,
-      rainwindow: `linear-gradient(90deg, transparent 32%, #0b0a10 32% 34%, transparent 34% 66%, #0b0a10 66% 68%, transparent 68%), radial-gradient(circle at 30% 70%, #ffb34788 0 6px, transparent 9px), radial-gradient(circle at 60% 60%, #6ab0ff77 0 7px, transparent 10px), radial-gradient(circle at 80% 75%, #ff6b6b77 0 5px, transparent 8px), linear-gradient(#070912, #2a1d33)`,
-      snowwindow: `linear-gradient(90deg, transparent 49%, #3b2619 49% 51%, transparent 51%), radial-gradient(circle at 34% 72%, #ffd27a 0 2px, #ffb35a55 5px, transparent 12px), radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 70% 45%, #fff, transparent), linear-gradient(transparent 76%, #8fa0c2 76%), linear-gradient(#0a1226, #3a4a6a)`,
-      fireplace: `radial-gradient(circle at 50% 75%, #ffe08a 0 4px, #ff8a3d 8px, #ff5a1f55 14px, transparent 26px), linear-gradient(90deg, transparent 30%, #5e3426 30% 70%, transparent 70%) 0 100% / 100% 60% no-repeat, linear-gradient(#1a100d, #2a1a14)`,
-      neon: `radial-gradient(18px 6px at 30% 30%, #ff3d8baa, transparent), radial-gradient(18px 6px at 60% 55%, #ffd23daa, transparent), radial-gradient(10px 8px at 75% 25%, #3de8ffaa, transparent), linear-gradient(transparent 74%, #0d0a10 74%), #120d14`,
-      animesky: `radial-gradient(30px 18px at 35% 35%, #ffffff, transparent), radial-gradient(18px 12px at 70% 60%, #ffffff, transparent), linear-gradient(90deg, transparent 75%, #26304a 75% 76.5%, transparent 76.5%), linear-gradient(transparent 88%, #26304a 88%), linear-gradient(#1554d1, #a9d4ff)`,
-      outrun: `radial-gradient(circle at 50% 58%, #ffb35a 0 16px, transparent 17px), repeating-linear-gradient(90deg, transparent 0 10px, #ff3df288 10px 11px) 0 100% / 100% 40% no-repeat, linear-gradient(transparent 60%, #1a0433 60%), linear-gradient(#0a0221, #3b0a5e 55%, #ff4f7b)`,
-      pixelcity: `linear-gradient(90deg, #120c22 0 10%, transparent 10% 13%, #120c22 13% 22%, transparent 22% 24%, #120c22 24% 40%, transparent 40% 44%, #120c22 44% 60%, transparent 60% 63%, #120c22 63% 80%, transparent 80% 83%, #120c22 83%) 0 100% / 100% 45% no-repeat, radial-gradient(circle at 78% 22%, #fffbe8 0 5px, transparent 6px), linear-gradient(#0b0a24, #7a3a7a)`,
-      pixelsunset: `radial-gradient(circle at 50% 62%, #ffb35a 0 12px, transparent 13px), repeating-linear-gradient(transparent 0 3px, #ffb35a55 3px 4px) 45% 100% / 12% 38% no-repeat, linear-gradient(transparent 62%, #1a1238 62%), linear-gradient(#1a1040, #c8406a 60%, #ffb35a)`,
-      holo: `radial-gradient(60% 35% at 40% 55%, #5a4bffaa, transparent 70%), radial-gradient(50% 30% at 65% 45%, #ff8ad8aa, transparent 70%), radial-gradient(40% 25% at 30% 70%, #3ddcffaa, transparent 70%), linear-gradient(#ece9fb, #f3eefc)`,
-      liquidglass: `radial-gradient(70% 30% at 50% 45%, #3dcfff99, transparent 70%), radial-gradient(60% 25% at 40% 70%, #2f7bff88, transparent 70%), linear-gradient(#e6f4fb, #eef8fc)`,
-      chrome: `radial-gradient(70% 30% at 45% 40%, #e9ecf2, transparent 70%), radial-gradient(60% 25% at 55% 68%, #a6acba, transparent 70%), radial-gradient(20% 8% at 60% 50%, #ffd6f088, transparent), #1a1c22`,
-      satin: `radial-gradient(70% 30% at 45% 35%, ${c.accent}aa, transparent 70%), radial-gradient(70% 30% at 55% 65%, ${c.keyword}99, transparent 70%), ${c.bg}`,
-      prism: `linear-gradient(160deg, transparent 40%, #ff3d6e88 42%, #ffe83d88 46%, #3dff8a88 50%, #3dc8ff88 54%, #d03dff88 58%, transparent 60%), #03030a`,
-      marble: `radial-gradient(circle at 35% 45%, #ff8ad8, #3ddcff 20%, #5a3ab8 35%, #1a1450 50%, transparent 52%), radial-gradient(circle at 75% 60%, #3d7bff, #2a1a6a 40%, transparent 60%), #0d0b2a`,
-      orbs: `radial-gradient(circle at 28% 38%, #ffffffcc 0 2px, #8fa8ff 6px, #b48aff 11px, transparent 12px), radial-gradient(circle at 66% 58%, #ffffffcc 0 2px, #ffb0e0 8px, #8fa8ff 15px, transparent 16px), linear-gradient(#f1eefb, #e4e8fb)`,
-      layers: `linear-gradient(#fff4e8 0 20%, #ffc9c4 20% 35%, #f39ac8 35% 50%, #d590d8 50% 65%, #b088e2 65% 80%, #8a80e6 80%)`,
-      pixelmarble: `repeating-conic-gradient(#3de8ff 0 25%, #5a3ab8 0 50%) 0 0 / 6px 6px, radial-gradient(circle at 40% 50%, #ff6bd0, transparent 40%)`,
-      pixellayers: `linear-gradient(#1d1f4a 0 22%, #323a86 22% 38%, #4a44a8 38% 55%, #5c48b4 55% 70%, #7550bd 70% 85%, #934fbf 85%)`,
-      pixelholo: `repeating-linear-gradient(90deg, transparent 0 4px, #00000022 4px 5px), radial-gradient(60% 30% at 45% 50%, #ff8ad8, #5a4bff 50%, transparent 70%), #1c1840`,
-      pixelfire: `linear-gradient(transparent 45%, #af3f07 60%, #df5707 72%, #bfa727 86%, #ffffff 100%)`,
-      pixelshrine: `linear-gradient(90deg, transparent 22%, #c43a2a 22% 25%, transparent 25% 39%, #c43a2a 39% 42%, transparent 42%) 0 0 / 100% 66% no-repeat, linear-gradient(#c43a2a, #c43a2a) 16% 18% / 32% 6% no-repeat, radial-gradient(circle at 70% 25%, #f6ecd0 0 7px, transparent 8px), linear-gradient(#141638, #3a2c62 60%, #1c1a3c 66%, #141638)`,
-      pixelsnow: `linear-gradient(#d8e0f8, #d8e0f8) 55% 58% / 22% 6% no-repeat, linear-gradient(#4a2e24, #4a2e24) 56% 72% / 20% 14% no-repeat, linear-gradient(#ffc864, #ffc864) 58% 70% / 5% 6% no-repeat, linear-gradient(#0c1430, #24345e 65%, #a8b6e0 72%, #c8d4f0)`,
-      pixelmeadow: `radial-gradient(circle at 66% 40%, #1e3640 0 14px, transparent 15px), radial-gradient(ellipse 80% 45% at 66% 100%, #1e3636 98%, transparent), linear-gradient(#1a1844, #6a3e6a 55%, #b0606a 62%, #2a2a50 63%)`,
-      pixelforest: `repeating-linear-gradient(90deg, #0a1420 0 6px, #122030 6px 12px) 0 75% / 100% 25% no-repeat, linear-gradient(#24384c, #24384c) 0 55% / 100% 20% no-repeat, radial-gradient(circle at 24% 22%, #e8ecf0 0 6px, transparent 7px), linear-gradient(#0a1020, #2a4258)`,
-      pixelaquarium: `linear-gradient(#d8c08a, #d8c08a) 0 100% / 100% 16% no-repeat, radial-gradient(3px 2px at 40% 40%, #ff8a3d, transparent), radial-gradient(3px 2px at 65% 55%, #3de8ff, transparent), linear-gradient(#123c5a, #04142a)`,
-      pixelcanyon: `linear-gradient(#a8483a, #a8483a) 8% 62% / 18% 40% no-repeat, linear-gradient(#a8483a, #a8483a) 92% 66% / 14% 34% no-repeat, linear-gradient(170deg, transparent 60%, #2a3a78 60% 66%, transparent 66%), linear-gradient(#141640, #4a2a5a 60%, #2a1830 61%)`,
-      pixelharbor: `linear-gradient(#3a2a20, #3a2a20) 0 80% / 36% 4% no-repeat, linear-gradient(#c8c0b0, #c8c0b0) 66% 72% / 8% 3% no-repeat, radial-gradient(circle at 62% 20%, #eef0f8 0 4px, transparent 5px), linear-gradient(#0e1430, #2c3658 57%, #141a34 58%, #0e1636 60%, #070b1e)`,
-      pixelwindmill: `linear-gradient(#2a2438, #2a2438) 66% 62% / 8% 32% no-repeat, linear-gradient(45deg, transparent 47%, #5a5270 47% 53%, transparent 53%) 66% 20% / 30% 50% no-repeat, linear-gradient(#121c48, #3a426e 60%, #2a3458 61%, #1c2442)`,
-      pixelbamboo: `repeating-linear-gradient(90deg, transparent 0 9px, #2c6a48 9px 12px, transparent 12px 20px, #22503a 20px 22px), linear-gradient(#0a1a16, #16302a)`,
-      pixelcave: `radial-gradient(ellipse 38% 36% at 50% 50%, #1e2c66 60%, #3a3050 64%, #18131e 66%, #06050a)`,
-      pixelrooftops: `radial-gradient(1px 2px at 30% 82%, #ffcf70, transparent), radial-gradient(1px 2px at 60% 88%, #ffcf70, transparent), linear-gradient(#121640, #34366c 65%, #171a36 66%, #0f1024)`,
-      pixelbridge: `radial-gradient(ellipse 18% 22% at 56% 64%, #2a2a5a 98%, transparent), linear-gradient(#4a4660, #4a4660) 50% 52% / 60% 24% no-repeat, linear-gradient(#161a44, #463a68 63%, #10162a 64%, #1c1a3c)`,
-      pixelruins: `linear-gradient(#24443a, #24443a) 62% 52% / 30% 14% no-repeat, linear-gradient(#24443a, #24443a) 62% 42% / 14% 10% no-repeat, linear-gradient(#3a5448, #3a5448) 8% 100% / 6% 88% no-repeat, linear-gradient(#0c1e18, #1e3e34 55%, #12261e 56% 74%, #0e2018 75%)`,
-      pixelicebergs: `linear-gradient(135deg, transparent 50%, #c8d8f0 50%) 15% 54% / 18% 20% no-repeat, linear-gradient(225deg, transparent 50%, #8aa0c8 50%) 33% 54% / 12% 20% no-repeat, linear-gradient(#0a1430, #22386a 57%, #081430 58%, #060e24)`,
-      pixelsavanna: `radial-gradient(circle at 62% 72%, #ffb060 0 16px, transparent 17px), linear-gradient(#120810, #120810) 20% 58% / 22% 3% no-repeat, linear-gradient(#2e1240, #a83a48 50%, #e8703e 71%, #1e0c18 72%)`,
-      pixelcastle: `linear-gradient(#3c3c58, #3c3c58) 50% 42% / 20% 16% no-repeat, linear-gradient(#3c3c58, #3c3c58) 50% 28% / 5% 30% no-repeat, linear-gradient(#0e1840, #2a3a6c 64%, #3a4a7a 65%)`,
-      pixelmoonbase: `radial-gradient(circle at 24% 26%, #2a5ab0 0 10px, transparent 11px), radial-gradient(ellipse 8% 6% at 50% 66%, #8a8aa0 98%, transparent), linear-gradient(#04040c 62%, #3a3a48 63%, #2a2a36)`,
-      fadesky: `linear-gradient(#2b3a7a, #c86a9a, #ffb08a)`,
-      fadeocean: `linear-gradient(135deg, #022c43, #05668d, #00a896)`,
-      fadeember: `linear-gradient(225deg, #1a0610, #7a1a2a, #e8603a)`,
-      fadeneon: `linear-gradient(36deg, #12001f, #7a00a8, #ff2a8a)`,
-      fadeglow: `radial-gradient(circle at 10% 15%, #2a4c8c, transparent 60%), radial-gradient(circle at 90% 85%, #63488c, transparent 60%), #000`,
-      fadepastel: `linear-gradient(90deg, #ffd6e0, #e8dcff, #d6e8ff)`,
-      pixelfadesky: `repeating-linear-gradient(#0000 0 3px, #ffffff10 3px 4px), linear-gradient(#2b3a7a 0 20%, #6a4a8a 20% 40%, #a85a96 40% 60%, #e08a90 60% 80%, #ffb08a 80%)`,
-      pixelfadeneon: `repeating-linear-gradient(#0000 0 3px, #ffffff10 3px 4px), linear-gradient(36deg, #12001f 0 25%, #7a00a8 25% 50%, #c4158f 50% 75%, #ff2a8a 75%)`,
-      pixelfadeember: `repeating-linear-gradient(#0000 0 3px, #ffffff10 3px 4px), radial-gradient(circle at 50% 100%, #e8603a 0 20%, #a03a2e 20% 40%, #7a1a2a 40% 60%, #1a0610 60%)`,
-      pixelfadeocean: `repeating-linear-gradient(#0000 0 3px, #ffffff10 3px 4px), linear-gradient(#022c43 0 25%, #05668d 25% 50%, #038890 50% 75%, #00a896 75%)`,
-      pixelplanet: `radial-gradient(circle at 58% 55%, #5a9a3a 0 6px, #2a5fc4 7px 20px, transparent 21px), radial-gradient(1px 1px at 20% 30%, #fff, transparent), #04030c`,
-      dust: `linear-gradient(110deg, transparent 45%, #ffffff10 55%, transparent 65%), radial-gradient(1px 1px at 30% 40%, #fff, transparent), radial-gradient(1px 1px at 62% 55%, #fff, transparent), radial-gradient(1px 1px at 70% 30%, #ffffffaa, transparent), #000`,
-      eclipse: `radial-gradient(circle at 50% 46%, #000 0 16px, #ffffffdd 17px, #ffffff44 19px, transparent 30px), #000`,
-      dotgrid: `radial-gradient(circle at 40% 50%, transparent 0, #000 45%), radial-gradient(circle, #ffffffaa 1px, transparent 1.5px) 0 0 / 10px 10px, #000`,
-      waveline: `radial-gradient(60% 6% at 50% 50%, transparent 40%, #ffffffcc 45%, transparent 50%), #000`,
-      sonar: `repeating-radial-gradient(circle at 50% 50%, transparent 0 10px, #ffffff33 10px 11px), radial-gradient(circle at 50% 50%, #fff 0 2px, transparent 3px), #000`,
-      ministars: `radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 60% 20%, #fff, transparent), radial-gradient(1px 1px at 80% 60%, #ffffffaa, transparent), radial-gradient(1px 1px at 35% 75%, #fff, transparent), linear-gradient(150deg, transparent 30%, #ffffff66 31%, transparent 33%) 60% 30% / 30% 20% no-repeat, #000`,
-      driftlines: `repeating-linear-gradient(90deg, transparent 0 14px, #ffffff22 14px 15px), #000`,
-      orbits2: `radial-gradient(ellipse 30px 12px at 50% 50%, transparent 90%, #ffffff33 95%, transparent), radial-gradient(ellipse 50px 20px at 50% 50%, transparent 92%, #ffffff33 96%, transparent), radial-gradient(circle at 50% 50%, #fff 0 2px, transparent 3px), #000`,
-      graphpaper: `linear-gradient(${c.fg}14 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, ${c.fg}14 1px, transparent 1px) 0 0 / 8px 8px`,
-      paper: `repeating-linear-gradient(45deg, ${c.fg}08 0 1px, transparent 1px 3px)`,
-      vignette: `radial-gradient(circle at 50% 45%, ${c.accent}22, transparent 45%, #00000055 100%)`,
-      clock: `radial-gradient(circle at 50% 50%, transparent 0 22px, ${c.fg}33 23px 24px, transparent 25px), linear-gradient(${c.fg}44, ${c.fg}44) 50% 38% / 2px 14px no-repeat, linear-gradient(${c.fg}44, ${c.fg}44) 55% 50% / 12px 2px no-repeat`,
-      moonphase: `radial-gradient(circle at 63% 45%, ${c.bg} 0 16px, transparent 17px), radial-gradient(circle at 70% 45%, ${c.fg}44 0 18px, transparent 19px)`,
-      zen: `radial-gradient(circle at 30% 40%, ${c.fg}33 0 6px, transparent 7px), repeating-radial-gradient(circle at 30% 40%, transparent 0 4px, ${c.fg}14 4px 5px) 0 0 / 100% 100%, repeating-linear-gradient(${c.fg}10 0 1px, transparent 1px 6px)`,
-      breathe: `radial-gradient(circle at 50% 50%, transparent 0 16px, ${c.accent}55 17px 18px, transparent 19px), radial-gradient(circle at 50% 50%, ${c.accent}22, transparent 40%)`,
-      blueprint: `radial-gradient(circle at 60% 50%, transparent 0 18px, ${c.accent}44 19px 20px, transparent 21px), linear-gradient(${c.accent}12 1px, transparent 1px) 0 0 / 10px 10px, linear-gradient(90deg, ${c.accent}12 1px, transparent 1px) 0 0 / 10px 10px`,
-      terrazzo: `radial-gradient(3px 2px at 20% 30%, ${c.accent}66, transparent), radial-gradient(5px 4px at 60% 50%, ${c.keyword}55, transparent), radial-gradient(2px 2px at 80% 20%, ${c.func}66, transparent), radial-gradient(4px 3px at 40% 75%, ${c.fg}44, transparent), radial-gradient(2px 2px at 75% 80%, ${c.accent}66, transparent)`,
-      solid: `linear-gradient(${l.set.bgSolid || c.accent}, ${l.set.bgSolid || c.accent})`,
-      lavender: `repeating-linear-gradient(90deg, #8c6fd0 0 6px, #4f6a34 6px 10px) 0 100% / 100% 45% no-repeat, radial-gradient(circle at 70% 28%, #fff4cc 0 5px, transparent 6px), linear-gradient(#78aee6, #ffe0c4)`,
-      rainforest: `radial-gradient(circle at 20% 40%, #0e3420 0 12px, transparent 13px), radial-gradient(circle at 70% 30%, #1d4640 0 16px, transparent 17px), linear-gradient(115deg, transparent 40%, #fffbe022 45%, transparent 55%), linear-gradient(#a6d2b8, #174038)`,
-      moonsea: `radial-gradient(circle at 62% 26%, #f2efe4 0 6px, #f2efe433 9px, transparent 16px), linear-gradient(90deg, transparent 56%, #f2efe455 58% 66%, transparent 68%) 0 100% / 100% 44% no-repeat, linear-gradient(#030716, #2c4470 56%, #050d1e 56%)`,
-      milkyway: `linear-gradient(150deg, transparent 35%, #b8a4e844 45%, #f0c49a55 50%, #b8a4e844 55%, transparent 65%), radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 80% 20%, #fff, transparent), linear-gradient(transparent 78%, #010104 78%), linear-gradient(#01020a, #3a2a4a)`,
-      canyon: `linear-gradient(transparent 55%, #9a3e1e 55%) 0 0 / 40% 100% no-repeat, linear-gradient(transparent 45%, #d8a89a 45%) 100% 0 / 70% 100% no-repeat, linear-gradient(#3f7fd0, #f8dcc0)`,
-      terraces: `repeating-radial-gradient(ellipse at 45% 0%, #6aa83a 0 6px, #4a5a2a 6px 7px, #a8cce4 7px 12px, #4a5a2a 12px 13px) 0 100% / 100% 62% no-repeat, linear-gradient(#86b8e6, #eef0e0)`,
-      murmuration: `radial-gradient(18px 9px at 55% 40%, #1a1a24aa, transparent), radial-gradient(10px 6px at 40% 35%, #1a1a2488, transparent), linear-gradient(transparent 82%, #3a4a34 82%), linear-gradient(#8ab4e0, #e8c8c0 50%, #ffd8a8)`,
-      lowpoly: `conic-gradient(from 200deg at 30% 55%, #a6bad8, #7290bc, #a6bad8, #4c6c8c) 0 100% / 100% 50% no-repeat, linear-gradient(#5a9ae0, #fbe6d0)`,
-      life: `radial-gradient(${c.accent} 0 2px, transparent 2.5px) 0 0 / 8px 8px, linear-gradient(${c.bg}cc, ${c.bg}cc)`,
-      stainedglass: `conic-gradient(from 30deg at 40% 45%, #b8323a, #2d5fb8, #d8a62a, #2a8a5a, #7a3aa8, #b8323a)`,
-      truchet: `radial-gradient(circle at 0 0, transparent 7px, ${c.accent}88 7px 8.5px, transparent 9px) 0 0 / 16px 16px, radial-gradient(circle at 100% 100%, transparent 7px, ${c.keyword}88 7px 8.5px, transparent 9px) 0 0 / 16px 16px`,
-      kaleido: `repeating-conic-gradient(from 0deg at 50% 50%, ${c.accent}66 0 15deg, ${c.keyword}55 15deg 30deg)`,
-      planet: `radial-gradient(ellipse 40px 9px at 75% 70%, transparent 70%, #e8d2b099 72%, transparent 80%), radial-gradient(circle at 75% 70%, #d9a066 0 22px, transparent 23px), linear-gradient(#03040a, #0b0f24)`,
-    }[l.set.bgEffect] || "none";
-    const on = A.LS.get("look", "") === l.id;
-    return A.h("button", { class: "look-card" + (on ? " on" : ""), title: l.desc, onclick: () => applyLook(l) },
-      A.h("span", { class: "look-art", style: { background: `${art}, ${c.bg}` } },
-        A.h("span", { class: "look-code" }, A.h("i", { style: { background: c.keyword } }), A.h("i", { style: { background: c.string, width: "40%" } }), A.h("i", { style: { background: c.func, width: "55%" } }))),
-      A.h("span", { class: "look-name" }, l.name), A.h("span", { class: "look-desc" }, l.desc));
+    const pal = paletteFor(l.theme, l.set.accentColor, l.set.bgSolid), c = ((l.theme && A.themeById(l.theme)) || A.effectiveTheme()).c;
+    const card = A.h("button", { class: "look-card" + (A.LS.get("look", "") === l.id ? " on" : ""), title: l.desc, "data-id": l.id, onclick: () => applyLook(l) });
+    card.append(A.h("span", { class: "look-art" }, backgroundArt(l.set.bgEffect, pal, card),
+      A.h("span", { class: "look-code" }, A.h("i", { style: { background: c.keyword } }), A.h("i", { style: { background: c.string, width: "40%" } }), A.h("i", { style: { background: c.func, width: "55%" } }))),
+    A.h("span", { class: "look-name" }, l.name));
+    return card;
+  }
+  /** A card for a background on its own. */
+  function backgroundCard([id, label]) {
+    const card = A.h("button", { class: "look-card" + (A.settings.bgEffect === id ? " on" : ""), title: label, "data-id": id, onclick: () => A.setSetting("bgEffect", id) });
+    card.append(A.h("span", { class: "look-art" }, backgroundArt(id, paletteFor(null), card)), A.h("span", { class: "look-name" }, label.replace(/ \((black|calm)\)$/, "")));
+    return card;
+  }
+  /** Another background, at random: never the one that is on, nor the plain, solid and personal ones. */
+  function surprise() {
+    const pool = EFFECTS.filter(([v]) => !["none", "solid", "image", "video", A.settings.bgEffect].includes(v));
+    const [id, label] = pool[Math.floor(Math.random() * pool.length)];
+    A.setSetting("bgEffect", id);
+    A.toast(`Background: ${label.replace(/ \((black|calm)\)$/, "")}`, "ok", 1800);
   }
 
   // cursor sparks while typing
@@ -1367,6 +1295,7 @@ export function createLook(A) {
     { id: "look-pick", label: "Choose a Look...", cat: "Preferences", run: pickLook },
     { id: "bg-pick", label: "Background Effect...", cat: "Preferences", run: () => A.quickPick({ placeholder: "Pick a background", source: () => EFFECTS.map(([v, l]) => ({ label: l, desc: A.settings.bgEffect === v ? "current" : "", run: () => (v === "image" ? chooseImage() : A.setSetting("bgEffect", v)) })) }) },
     { id: "bg-image", label: "Set Background Image...", cat: "Preferences", run: chooseImage },
+    { id: "bg-surprise", label: "Surprise Me with a Background", cat: "Preferences", run: surprise },
   ];
   /** Use a picture (a Blob) as the background, as if it had been chosen in Settings. */
   async function setImage(blob) {
@@ -1374,5 +1303,5 @@ export function createLook(A) {
     A.setSetting("bgEffect", "image");
   }
   const burst = (x, y, colors, n) => (sparks ||= createSparks()).burst(x, y, colors || themeColors().colors.slice(0, 4), n);
-  return { apply, updateBackdrop, onEditorReady, fxOn, commands, chooseImage, removeImage, chooseVideo, removeVideo, imageThumb, lookCard, pickLook, LOOKS, setImage, burst, themeColors, get backdrop() { return backdrop; }, get sparks() { return sparks; } };
+  return { apply, updateBackdrop, onEditorReady, fxOn, commands, chooseImage, removeImage, chooseVideo, removeVideo, imageThumb, lookCard, backgroundCard, backgroundArt, paletteFor, previews, surprise, applyLook, pickLook, LOOKS, setImage, burst, themeColors, get backdrop() { return backdrop; }, get sparks() { return sparks; } };
 }

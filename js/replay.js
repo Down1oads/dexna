@@ -6,7 +6,7 @@ import { diffLines } from "./diff.js";
 export async function showReplay(A, path = A.currentPath()) {
   const { h, toast } = A, monaco = A.monaco;
   if (!path || A.currentFiles()[path] == null) return toast("Open a file first", "info");
-  if (!A.settings.localHistory) return toast("Local History is off (Settings > Editor), so there are no versions to replay", "info");
+  if (!A.settings.localHistory) return toast("Local History is off (Settings > Files and saving), so there are no versions to replay", "info");
   const snaps = (await historyStore.list(A.project.id)).filter((s) => s.path === path).sort((a, b) => a.time - b.time);
   const now = A.textOf(path);
   const steps = snaps.filter((s, i) => i === 0 || s.text !== snaps[i - 1].text).map((s) => ({ text: s.text, time: s.time, label: s.reason }));
