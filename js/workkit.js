@@ -194,7 +194,7 @@ export function createWorkKit(A) {
     } },
     { id: "wk-revert", label: "Revert File (throw away unsaved edits)", cat: "File", run: async () => {
       const p = needFile(); if (!p) return;
-      if (!W().dirty.has(p)) return toast(A.settings.autoSave === "off" ? "This file has no unsaved edits." : "This file has no unsaved edits: auto save keeps saving as you type. File > Local History has older versions.", "info");
+      if (!W().dirty.has(p)) return toast(A.settings.autoSave === "off" ? "This file has no unsaved edits." : "This file has no unsaved edits: auto save keeps saving as you type. File > Earlier Versions has older ones.", "info");
       if (!(await A.confirmDialog({ title: "Revert file", message: `Throw away the unsaved edits to ${p}? Ctrl+Z still brings them back while the file is open.`, okLabel: "Revert" }))) return;
       const m = A.modelFor(p), saved = W().dirty.get(p);
       m.pushEditOperations([], [{ range: m.getFullModelRange(), text: saved }], () => null);

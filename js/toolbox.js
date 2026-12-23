@@ -120,7 +120,8 @@ function jsonError(text, e) {
 
 /* ---------- regex (in a worker, so a runaway pattern cannot freeze the page) ---------- */
 const REGEX_WORKER = `onmessage = (e) => {
-  const { pattern, flags, text, replace } = e.data;
+  const { id, pattern, flags, text, replace } = e.data;
+  postMessage({ id, started: true });
   try {
     const re = new RegExp(pattern, flags.includes("g") ? flags : flags + "g");
     const matches = [];
@@ -131,17 +132,25 @@ const REGEX_WORKER = `onmessage = (e) => {
       if (!flags.includes("g")) break;
     }
     const replaced = replace == null ? null : text.replace(new RegExp(pattern, flags), replace);
-    postMessage({ matches, replaced });
-  } catch (err) { postMessage({ error: err.message }); }
+    postMessage({ id, matches, replaced });
+  } catch (err) { postMessage({ id, error: err.message }); }
 };`;
-let regexWorker = null;
+let regexWorker = null, regexJobs = 0;
+/** One second to run, counted from when the worker starts on it: a page that is still loading must not count as a slow pattern. */
 function runRegex(job) {
   return new Promise((resolve) => {
     regexWorker ||= new Worker(URL.createObjectURL(new Blob([REGEX_WORKER], { type: "text/javascript" })));
-    const w = regexWorker;
-    const timer = setTimeout(() => { w.terminate(); if (regexWorker === w) regexWorker = null; resolve({ error: "The pattern took too long (over 1 second) and was stopped. It may backtrack catastrophically." }); }, 1000);
-    w.onmessage = (e) => { clearTimeout(timer); resolve(e.data); };
-    w.postMessage(job);
+    const w = regexWorker, id = ++regexJobs;
+    let timer = 0;
+    const done = (r) => { clearTimeout(timer); w.removeEventListener("message", got); resolve(r); };
+    const stop = () => { w.terminate(); if (regexWorker === w) regexWorker = null; done({ error: "The pattern took too long (over 1 second) and was stopped. It may backtrack catastrophically." }); };
+    const got = (e) => {
+      if (e.data.id !== id) return;
+      if (!e.data.started) return done(e.data);
+      timer = setTimeout(() => { timer = setTimeout(stop, 60); }, 1000); // the short wait lets an answer in that is already here
+    };
+    w.addEventListener("message", got);
+    w.postMessage({ ...job, id });
   });
 }
 
@@ -217,7 +226,7 @@ function password(len, sets) {
 
 /** Create the Toolbox UI inside `root`. */
 export function createToolbox(root, api) {
-  const { h, icon, toast, insertText, showDiff, LS } = api;
+  const { h, icon, toast, insertText, showDiff, LS, command } = api;
   const copy = (text) => { navigator.clipboard?.writeText(text).then(() => toast("Copied", "ok", 1200), () => toast("Could not copy", "error")); };
   const area = ({ value, ...attrs } = {}) => { const el = h("textarea", { class: "tb-area", spellcheck: "false", rows: 5, ...attrs }); if (value != null) el.value = value; return el; };
   const input = (attrs = {}) => h("input", { class: "tb-input", spellcheck: "false", ...attrs });
@@ -530,19 +539,50 @@ export function createToolbox(root, api) {
     },
   ];
 
-  const state = { tool: LS.get("toolbox", "regex") };
-  const nav = h("div", { class: "tb-nav", role: "tablist" });
-  const body = h("div", { class: "tb-body" });
-  root.replaceChildren(nav, body);
-  function show(id) {
-    const tool = TOOLS.find((t) => t.id === id) || TOOLS[0];
-    state.tool = tool.id;
-    LS.set("toolbox", tool.id);
-    nav.replaceChildren(...TOOLS.map((t) => h("button", { class: "tb-tab" + (t.id === tool.id ? " on" : ""), title: t.desc, "data-tool": t.id, onclick: () => show(t.id) }, t.name)));
-    body.replaceChildren(h("div", { class: "tb-desc muted small" }, tool.desc), ...tool.render());
+  const ICONS = { regex: "search", json: "code", encode: "swap", hash: "lock", ids: "plus", time: "clock", color: "palette", numbers: "chart", jwt: "user", text: "file", diff: "diff" };
+  // tools that live elsewhere in Dexna: command, icon, name, what it does
+  const ELSEWHERE = [
+    ["calc", "plus", "Calculator", "Type a sum, get the answer."],
+    ["data-explorer", "chart", "Data explorer", "Sort, filter and chart a CSV or JSON file."],
+    ["query-table", "search", "Ask with SQL", "Query a CSV or JSON file like a database."],
+    ["json-query", "code", "JSON query", "Pick values out of JSON with a path."],
+    ["json-types", "code", "JSON to types", "Types for TypeScript, Python, Go and more."],
+    ["dk-regex-lib", "book", "Common patterns", "Ready-made regular expressions."],
+    ["dk-cron", "clock", "Cron schedules", "What a schedule means, and when it runs next."],
+    ["dk-http", "info", "HTTP status codes", "Look up what a number means."],
+    ["dk-ascii", "book", "ASCII table", "Every character and its code."],
+    ["qr-code", "pick", "QR code", "Turn a link or text into one."],
+    ["project-map", "branch", "Project map", "See which file uses which."],
+    ["check-html", "check", "Web page check", "Accessibility and SEO problems."],
+  ];
+  const state = { tool: null, query: "" };
+  const row = (ic, name, desc, run, attrs = {}) => h("button", { class: "tb-item", onclick: run, ...attrs }, h("span", { class: "tb-ic" }, icon(ic)), h("span", { class: "tb-it" }, h("b", {}, name), h("span", {}, desc)));
+  /** The list of tools; `show(id)` opens one. */
+  function list() {
+    state.tool = null;
+    const find = h("input", { class: "filter tb-find", type: "search", placeholder: "Find a tool", "aria-label": "Find a tool", spellcheck: "false", value: state.query });
+    const box = h("div", { class: "tb-list" });
+    const fill = () => {
+      const q = find.value.trim().toLowerCase(), fits = (...t) => q.split(/\s+/).every((w) => t.join(" ").toLowerCase().includes(w));
+      state.query = find.value;
+      const own = TOOLS.filter((t) => fits(t.name, t.desc)).map((t) => row(ICONS[t.id], t.name, t.desc, () => show(t.id), { "data-tool": t.id }));
+      const more = ELSEWHERE.filter(([, , n, d]) => fits(n, d)).map(([id, ic, n, d]) => row(ic, n, d, () => command(id), { "data-cmd": id }));
+      box.replaceChildren(...own, ...(more.length ? [h("div", { class: "tb-more" }, own.length ? "These open on their own" : "")] : []), ...more, ...(own.length + more.length ? [] : [h("div", { class: "empty" }, "No tool matches.")]));
+    };
+    find.addEventListener("input", fill);
+    fill();
+    root.replaceChildren(find, box);
   }
-  show(state.tool);
-  return { show, tools: TOOLS.map((t) => ({ id: t.id, name: t.name })) };
+  function show(id) {
+    const tool = TOOLS.find((t) => t.id === id);
+    if (!tool) return list();
+    state.tool = tool.id;
+    root.replaceChildren(h("div", { class: "tb-head" }, h("button", { class: "btn icon sm", title: "All tools", "aria-label": "All tools", onclick: list }, icon("arrowLeft")),
+      h("select", { class: "tb-pick", "aria-label": "Tool", onchange: (e) => show(e.target.value) }, TOOLS.map((t) => h("option", { value: t.id, selected: t === tool }, t.name)))),
+    h("div", { class: "tb-body" }, h("div", { class: "tb-desc muted small" }, tool.desc), ...tool.render()));
+  }
+  list();
+  return { show, list, get tool() { return state.tool; }, tools: TOOLS.map((t) => ({ id: t.id, name: t.name })), elsewhere: ELSEWHERE.map(([id]) => id) };
 }
 
 // exported for tests

@@ -145,7 +145,7 @@ export function createDevtools(A) {
         : res.length ? [`${n("pass")} passed`, n("fail") + n("error") ? `${n("fail") + n("error")} failed` : "", n("skip") ? `${n("skip")} skipped` : "", all.length - res.length ? `${all.length - res.length} not run` : ""].filter(Boolean).join(" · ")
         : `${all.length} test${all.length === 1 ? "" : "s"} in ${found.length} file${found.length === 1 ? "" : "s"}`));
     const list = h("div", { class: "tst-list" });
-    if (!found.length) list.append(h("div", { class: "tst-empty" }, h("p", {}, "No tests yet."), h("p", {}, "Make a file called test_something.py with functions whose names start with test_, using plain assert. unittest.TestCase classes work too."), h("button", { class: "btn sm", onclick: sample }, "Create an example test file")));
+    if (!found.length) list.append(A.emptyState("check", "No tests yet", "Tests are functions whose names start with test_, in a file like test_something.py. unittest classes work too.", ["Make an example", sample]));
     for (const f of found) {
       const fileErr = st.results.get(f.file);
       const tests = f.tests.filter((t) => !st.failedOnly || ["fail", "error"].includes(statusOf(t.id)));
@@ -192,7 +192,7 @@ export function createDevtools(A) {
   function sample() {
     const name = A.currentFiles()["test_example.py"] != null ? "test_example_2.py" : "test_example.py";
     A.writeFiles({ [name]: `# Tests: functions whose names start with test_, using plain assert.
-# Press Run all in the Tests tab, or Run > Run All Tests.
+# Press Run all in the Tests tab, or Run > Tests > Run All.
 
 
 def add(a, b):
@@ -233,7 +233,7 @@ class TestList:
     let hit = 0, total = 0;
     for (const [, c] of rows) { hit += c.hit.length; total += c.hit.length + c.missed.length; }
     A.terminalSystem(["Coverage (lines that ran):", ...rows.map(([f, c]) => { const t = c.hit.length + c.missed.length; return `  ${f.padEnd(28)} ${String(c.hit.length).padStart(4)} / ${String(t).padEnd(4)} ${t ? Math.round((c.hit.length / t) * 100) : 100}%`; }), total ? `  ${"Total".padEnd(28)} ${String(hit).padStart(4)} / ${String(total).padEnd(4)} ${Math.round((hit / total) * 100)}%` : ""].filter(Boolean).join("\n"), "ok");
-    toast(`Coverage: ${total ? Math.round((hit / total) * 100) : 100}% of lines ran. Lines that did not run are marked in red. Run > Clear Coverage removes the marks.`, "info", 6000);
+    toast(`Coverage: ${total ? Math.round((hit / total) * 100) : 100}% of lines ran. Lines that did not run are marked in red. Run > Run With > Clear Coverage removes the marks.`, "info", 6000);
   }
   function applyCoverage() {
     clearCoverageMarks();
@@ -260,7 +260,7 @@ class TestList:
   function renderProfile() {
     const root = document.getElementById("profile-view");
     if (!root) return;
-    if (!st.profile) { root.replaceChildren(h("div", { class: "tst-empty" }, h("p", {}, "Run > Run with Profiler times every function in a Python program. The slowest ones show here."))); return; }
+    if (!st.profile) { root.replaceChildren(A.emptyState("clock", "Find out what is slow", "The profiler times every function of a Python program and lists the slowest here.", ["Run with the profiler", () => A.runCommand("run-profile")])); return; }
     let rows = st.profile.filter((r) => !st.profMine || r.mine);
     rows = rows.slice().sort((a, b) => (st.profSort === "func" ? a.func.localeCompare(b.func) : b[st.profSort] - a[st.profSort]));
     const max = Math.max(1e-9, ...st.profile.map((r) => r.total)), calls = st.profile.reduce((s, r) => s + r.calls, 0);

@@ -987,7 +987,7 @@ export async function runPowerShell({ files, entry, io, args = [] }) {
   defCmd("convertto-csv", { sw: ["NoTypeInformation"] }, async ({ input }) => { const rows = input || []; if (!rows.length) return []; const cols = rows[0] instanceof PSHash ? rows[0].keys() : Object.keys(rows[0]); const q = (x) => `"${toStr(x).replace(/"/g, '""')}"`; return [cols.map(q).join(","), ...rows.map((r) => cols.map((c) => q(r instanceof PSHash ? r.get(c) : r[c])).join(","))]; });
   defCmd("new-object", { p: ["TypeName", "ArgumentList"] }, async ({ named, pos }) => { const t = lc(toStr(pos[0] ?? named.typename)); if (/arraylist|list/.test(t)) return []; if (/hashtable/.test(t)) return new PSHash(); if (/pscustomobject/.test(t)) return new PSObj(); if (/stringbuilder/.test(t)) return []; throw err(`Cannot find type [${pos[0]}]: verify that the assembly containing this type is loaded.`); });
   defCmd("get-process", {}, async () => []);
-  defCmd("get-help", {}, async () => { hostWrite("Get-Help is not available here. Dexna's PowerShell runs scripts: see Help > Languages.\n"); return []; });
+  defCmd("get-help", {}, async () => { hostWrite("Get-Help is not available here. Dexna's PowerShell runs scripts: see Help > Languages and Snippets.\n"); return []; });
   defCmd("get-command", { p: ["Name"] }, async ({ named, pos }) => { const n = lc(toStr(pos[0] ?? named.name ?? "")); if (functions.has(n) || BUILTIN[ALIASES[n] || n]) return n; throw err(`The term '${n}' is not recognized as a name of a cmdlet, function, script file, or executable program.`); });
   defCmd("test-connection", {}, async () => true);
   defCmd("exit", {}, async () => { throw new ExitEx(0); });

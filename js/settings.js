@@ -28,7 +28,7 @@ export const NAV = [
     { id: "layout", name: "Layout", icon: "split", desc: "Where things are, and which of them show.", groups: [
       ["Arrangement", ["sidebarSide", "panelSide", "density", "corners"]],
       ["Tabs", ["showTabs", "tabStyle", "tabClose", "tabIcons", "tabWrap"]],
-      ["Bars and icons", ["showBreadcrumbs", "runButtons", "fileIcons", "showActivityBar", "activityHidden", "showStatusBar", "clock", "statusHidden"]],
+      ["Bars and icons", ["showBreadcrumbs", "runButtons", "fileIcons", "showActivityBar", "activityNames", "activityHidden", "panelTabs", "showStatusBar", "clock", "statusHidden"]],
       ["Home page", ["greetingName"]]] },
   ]],
   ["Code", [
@@ -69,7 +69,7 @@ const NEEDS = {
   bgSpeed: ["bgEffect", (v) => !["none", "solid", "image"].includes(v)], bgImageBlur: ["bgEffect", (v) => v === "image" || v === "video"],
   filterStrength: ["screenFilter", (v) => v !== "none"], typingVolume: ["typingSound", (v) => v !== "off"], ambientVolume: ["ambient", (v) => v !== "off"],
   tabStyle: ["showTabs", (v) => v], tabClose: ["showTabs", (v) => v], tabIcons: ["showTabs", (v) => v], tabWrap: ["showTabs", (v) => v],
-  activityHidden: ["showActivityBar", (v) => v], clock: ["showStatusBar", (v) => v], statusHidden: ["showStatusBar", (v) => v],
+  activityHidden: ["showActivityBar", (v) => v], activityNames: ["showActivityBar", (v) => v], clock: ["showStatusBar", (v) => v], statusHidden: ["showStatusBar", (v) => v],
   minimapSide: ["minimap", (v) => v], cursorWidth: ["cursorStyle", (v) => v === "line"], centeredWidth: ["centered", (v) => v],
   inlayParams: ["inlayHints", (v) => v !== "off"], inlayTypes: ["inlayHints", (v) => v !== "off"], autoSaveDelay: ["autoSave", (v) => v === "delay"],
 };
@@ -79,7 +79,7 @@ const WORDS = {
   bgEffect: "wallpaper animation animated scene looks live", bgImage: "wallpaper photo picture video", bgSolid: "plain colour", bgIntensity: "opacity brightness", glass: "transparent transparency opacity see-through",
   wordWrap: "line break long lines", tabSize: "spaces indentation", autoSave: "autosave", formatOnSave: "prettier black beautify", minimap: "code overview", suggestWhileTyping: "autocomplete intellisense completion",
   reduceMotion: "animations off accessibility", ambient: "music noise", typingSound: "keyboard click", confirmClose: "ctrl+w leave site", onlineRunners: "online compiler c++ java rust go", vimMode: "vi modal",
-  customCss: "stylesheet style", sidebarSide: "explorer left right", density: "compact padding", runOnSave: "auto run", stickyScroll: "pinned header", errorLens: "inline errors", autoLint: "lint problems underline python",
+  customCss: "stylesheet style", panelTabs: "terminal variables plots tests hide", activityNames: "labels side bar text", activityHidden: "side bar hide", sidebarSide: "explorer left right", density: "compact padding", runOnSave: "auto run", stickyScroll: "pinned header", errorLens: "inline errors", autoLint: "lint problems underline python",
 };
 const POPULAR_THEMES = ["dexna-dark", "dexna-light", "auto", "tokyo-night", "github-light", "dracula", "catppuccin-mocha", "one-dark", "nord", "solarized-light"];
 const POPULAR_BACKGROUNDS = ["none", "mountains", "aurora", "rainwindow", "milkyway", "pixelcity", "forest", "gradient", "lavender", "stars"];
@@ -218,9 +218,9 @@ export function createSettings(A, S) {
         fx === "image" ? button("Remove picture", () => look.removeImage()) : fx === "video" ? button("Remove video", () => look.removeVideo()) : null);
     },
     checks(sd) {
-      const cur = S.settings[sd.key] || [], items = sd.items ? sd.items() : [...document.querySelectorAll("#activitybar [data-view]")].map((b) => [b.dataset.view, b.title || b.dataset.view]);
+      const cur = S.settings[sd.key] || [], items = sd.items ? sd.items() : [...document.querySelectorAll("#activitybar [data-view]")].map((b) => [b.dataset.view, b.title.replace(/:.*/, "") || b.dataset.view]);
       return h("div", { class: "si-checks" }, items.map(([id, label]) => h("label", { class: "si-check" },
-        h("input", { type: "checkbox", "data-id": id, checked: !cur.includes(id), onchange: (e) => S.set(sd.key, e.target.checked ? cur.filter((x) => x !== id) : [...cur, id]) }), h("span", {}, label.replace(/ \(.*\)$/, "")))));
+        h("input", { type: "checkbox", "data-id": id, checked: cur.includes(id) === !!sd.picks, onchange: (e) => S.set(sd.key, e.target.checked !== !!sd.picks ? cur.filter((x) => x !== id) : [...cur, id]) }), h("span", {}, label.replace(/ \(.*\)$/, "")))));
     },
     assoc(sd) {
       const cur = Object.entries(S.settings[sd.key] || {});
@@ -346,6 +346,16 @@ export function createSettings(A, S) {
       actions.length ? group("Actions", actions.map(actionRow)) : null];
   }
 
+  /** The settings that fit some words, for the search box: [{ key, label, page }]. */
+  function find(q) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean), out = [];
+    for (const sd of S.schema) {
+      const l = sd.label.toLowerCase(), more = ` ${l} ${(WORDS[sd.key] || "").toLowerCase()}`;
+      if (words.every((w) => more.includes(" " + w))) out.push([words.every((w) => l.includes(w)) ? 0 : 1, { key: sd.key, label: sd.label, page: homePage(sd.key)?.name || "" }]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+
   /* ---------------- the page itself ---------------- */
   const root = () => document.getElementById("settings-page");
   function build() {
@@ -410,5 +420,5 @@ export function createSettings(A, S) {
 
   const commands = PAGES.filter((p) => p.id !== "common").map((p) => ({ id: "settings-" + p.id, label: `Settings: ${p.name}`, cat: "Preferences", run: () => S.show({ page: p.id }) }))
     .concat({ id: "settings-changed", label: "Settings: Changed by You", cat: "Preferences", run: () => S.show({ page: "changed" }) });
-  return { draw, aim, open, focusSearch, commands, ui, pages: PAGES, works };
+  return { draw, aim, open, focusSearch, find, commands, ui, pages: PAGES, works };
 }

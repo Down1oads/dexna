@@ -43,6 +43,11 @@ import { createFx } from "./fx.js";
 import { createJoy } from "./joy.js";
 import { createPrefs, PROJECT_KEYS, makeMatcher, globToRegExp } from "./prefs.js";
 import { createSettings } from "./settings.js";
+import { createPopup, createMenuBar } from "./menus.js";
+import { createPalette } from "./palette.js";
+import { createHome } from "./home.js";
+import { createPanels } from "./panels.js";
+import { askNewFile } from "./newfile.js";
 import { createDevtools } from "./devtools.js";
 import { createCursesView } from "./cursesview.js";
 import { createNotebook } from "./notebook.js";
@@ -130,7 +135,7 @@ const DEFAULT_SETTINGS = {
   greetingName: "", langTabSize: {}, centered: false, centeredWidth: 1000, cursorColor: "", selectionColor: "", eventSounds: false, reduceMotion: false,
   chroma: false, chromaSeconds: 20, codeGlow: "off", cursorTrail: false, screenFilter: "none", filterStrength: 50, ambient: "off", ambientVolume: 40,
   timeTheme: false, dayStarts: 7, nightStarts: 19,
-  focusMode: "off", typewriter: false, indentRainbow: false, celebrate: false,
+  focusMode: "off", typewriter: false, activityNames: true, panelTabs: ["terminal", "shell", "problems"], indentRainbow: false, celebrate: false,
   updateRefs: "ask", testsOnSave: false, autoSave: "delay", autoSaveDelay: 400, filesExclude: "**/__pycache__\n**/.DS_Store\n*.pyc", explorerSort: "name", confirmDelete: true, fileAssociations: {},
   inlayHints: "off", inlayParams: "literals", inlayTypes: true, confirmClose: "always", fullscreenCtrlW: true,
   vimMode: false, changeMarkers: true, zenFullscreen: false, cursorStyle: "line", lineNumbers: "on", smoothCaret: true,
@@ -167,6 +172,7 @@ const cursesView = createCursesView({ reply: (t) => kernel?.reply(t), host: () =
 let tasks = null; // task runner (tasks.js)
 let mdBlocks = null; // Run buttons on Markdown code blocks (mdblocks.js)
 let secrets = null, uses = null, openEditors = null, macros = null; // secrets.js, uses.js, openeditors.js, macros.js
+let home = null, palette = null, panels = null; // home.js, palette.js, panels.js
 let plus = null; // shell, CSV/JSON/SVG previews, focus timer, activity, templates, notes (plus.js)
 let look = null; // backgrounds, fonts, corners, cursor effects, looks (look.js)
 let collab = null; // live collaboration (collab.js)
@@ -586,9 +592,12 @@ function setupEditorInserts(ed) {
     ]); }, 0);
   });
   ed.addAction({ id: "dexna.copyMd", label: "Copy as Markdown Code Block", contextMenuGroupId: "9_cutcopypaste", contextMenuOrder: 9, run: () => copyAsMarkdown() });
-  // GitHub actions on the editor's right-click menu (they explain themselves when the project is not on GitHub)
-  ed.addAction({ id: "dexna.ghLink", label: "Copy GitHub Link to These Lines", contextMenuGroupId: "9_dexna", contextMenuOrder: 5, run: () => cmdById("gh-copy-link")?.run() });
-  ed.addAction({ id: "dexna.ghIssue", label: "Create GitHub Issue from Selection…", contextMenuGroupId: "9_dexna", contextMenuOrder: 6, run: () => cmdById("gh-issue-sel")?.run() });
+  // entries of the editor's right-click menu that only show when there is something for them
+  const onGithub = ed.createContextKey("dexnaGithub", false), hasAssistant = ed.createContextKey("dexnaAssistant", false);
+  const sync = () => { onGithub.set(!!project?.github); hasAssistant.set(!!assistant?.ready); };
+  ed.onDidChangeModel(sync); ed.onMouseDown(sync); ed.onDidFocusEditorText(sync);
+  ed.addAction({ id: "dexna.ghLink", label: "Copy GitHub Link to These Lines", contextMenuGroupId: "9_dexna", contextMenuOrder: 5, precondition: "dexnaGithub", run: () => cmdById("gh-copy-link")?.run() });
+  ed.addAction({ id: "dexna.ghIssue", label: "Create GitHub Issue from Selection…", contextMenuGroupId: "9_dexna", contextMenuOrder: 6, precondition: "dexnaGithub", run: () => cmdById("gh-issue-sel")?.run() });
   const node = ed.getContainerDomNode(); // (getDomNode is null until a file is open)
   const insertAt = (pos, text) => {
     const range = new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column);
@@ -673,28 +682,16 @@ function toast(msg, kind = "info", ms = 3500) {
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 220); }, ms);
 }
 
-const ctx = $("#ctxmenu");
-let menuCloser = null;
-function showMenu(x, y, items, anchor) {
-  ctx.textContent = "";
-  for (const it of items) {
-    if (it === "-") { ctx.append(h("hr")); continue; }
-    ctx.append(h("button", { disabled: it.disabled, onclick: () => { hideMenu(); it.run(); } },
-      h("span", {}, it.label), h("span", { class: "kb" }, kbLabel(it.kb))));
-  }
-  ctx.classList.remove("hidden");
-  const r = ctx.getBoundingClientRect();
-  ctx.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
-  ctx.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
-  menuCloser = (e) => { if (!ctx.contains(e.target) && e.target !== anchor) hideMenu(); };
-  setTimeout(() => document.addEventListener("mousedown", menuCloser), 0);
+/** An empty view that says what belongs there, with a button to get started. */
+function emptyState(iconName, title, text, ...actions) {
+  return h("div", { class: "empty es" }, icon(iconName), h("b", {}, title), text ? h("p", {}, text) : null,
+    actions.filter(Boolean).map(([label, run]) => h("button", { class: "btn sm", onclick: run }, label)));
 }
-function hideMenu() {
-  ctx.classList.add("hidden");
-  $$(".menus > button.open").forEach((b) => b.classList.remove("open"));
-  if (menuCloser) document.removeEventListener("mousedown", menuCloser);
-  menuCloser = null;
-}
+
+const popup = createPopup({ h, icon, kbLabel: (kb) => kbLabel(kb), root: $("#ctxmenu") });
+/** A menu at x, y. Items: "-" or { label, run, kb, checked, disabled, danger, items (a submenu) }; `from` is the button it belongs to. */
+const showMenu = (x, y, items, from, opts) => popup.show(x, y, items, from, opts);
+const hideMenu = () => popup.hide();
 
 const overlay = $("#overlay");
 let closeOverlay = null;
@@ -764,36 +761,50 @@ function highlight(text, idx) {
 }
 
 /** Generic quick-pick. `source(query)` returns items {label, desc, detail, run}. */
-function quickPick({ placeholder, source, value = "" }) {
-  const input = h("input", { placeholder, value, spellcheck: "false" });
-  const list = h("div", { class: "qp-list" });
-  let items = [], active = 0;
+function quickPick({ placeholder, source, value = "", bar = null }) {
+  const input = h("input", { placeholder, value, spellcheck: "false", "aria-label": placeholder, role: "combobox", "aria-expanded": "true", "aria-controls": "qp-list" });
+  const list = h("div", { class: "qp-list", id: "qp-list", role: "listbox" });
+  let items = [], rows = [], active = 0; // items: what can be picked; a { heading } in between only gets a line in the list
+  const mark = (i, scroll = true) => {
+    rows[active]?.classList.remove("active"); rows[active]?.removeAttribute("aria-selected");
+    active = i;
+    const row = rows[active];
+    if (!row) return;
+    row.classList.add("active"); row.setAttribute("aria-selected", "true");
+    if (scroll) { if (active === 0) list.scrollTop = 0; else row.scrollIntoView({ block: "nearest" }); }
+  };
   const render = () => {
-    items = source(input.value);
-    active = Math.min(active, Math.max(0, items.length - 1));
+    items = []; rows = [];
     list.textContent = "";
-    items.slice(0, 200).forEach((it, i) => {
-      const row = h("div", { class: "qp-item" + (i === active ? " active" : ""), onmousedown: (e) => { e.preventDefault(); pick(i); } },
+    for (const it of source(input.value)) {
+      if (items.length >= (input.value.replace(/^\W/, "") ? 200 : 600)) break;
+      if (it.heading) { list.append(h("div", { class: "qp-h" }, it.heading)); continue; }
+      const i = items.push(it) - 1;
+      rows.push(h("div", { class: "qp-item", role: "option", onmousedown: (e) => { e.preventDefault(); pick(i); }, onmousemove: () => { if (i !== active) mark(i, false); } },
         it.iconHtml ? h("span", { class: "fi", html: it.iconHtml }) : null,
-        h("span", { html: it.labelHtml || esc(it.label) }),
+        h("span", { class: "ql", html: it.labelHtml || esc(it.label) }),
         it.detail ? h("span", { class: "qdesc" }, it.detail) : null,
-        it.desc ? h("span", { class: "qd" }, it.desc) : null);
-      list.append(row);
-    });
+        it.desc ? h("span", { class: "qd" }, it.desc) : null, it.kb ? h("span", { class: "qk" }, it.kb) : null));
+      list.append(rows[i]);
+    }
     if (!items.length) list.append(h("div", { class: "empty" }, "No matching results"));
-    list.children[active]?.scrollIntoView({ block: "nearest" });
+    mark(Math.min(active, Math.max(0, items.length - 1)));
   };
   const pick = (i) => { const it = items[i]; closeOverlay?.(); if (it) setTimeout(() => it.run(input.value), 0); };
+  const set = (v) => { input.value = v; active = 0; render(); input.focus(); input.setSelectionRange(v.length, v.length); };
   input.addEventListener("input", () => { active = 0; render(); });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(items.length - 1, active + 1); render(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(0, active - 1); render(); }
+    const n = items.length, page = { PageDown: 8, PageUp: -8 }[e.key];
+    if (e.key === "ArrowDown") { e.preventDefault(); if (n) mark((active + 1) % n); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); if (n) mark((active - 1 + n) % n); }
+    else if (page) { e.preventDefault(); if (n) mark(Math.max(0, Math.min(n - 1, active + page))); }
     else if (e.key === "Enter") { e.preventDefault(); pick(active); }
   });
-  openModal(h("div", { class: "modal qp" }, input, list));
+  openModal(h("div", { class: "modal qp" }, input, bar, list));
   render();
   input.focus();
   input.setSelectionRange(value.length, value.length);
+  return { set, render, get value() { return input.value; } };
 }
 
 /* =====================================================================
@@ -1159,7 +1170,9 @@ function createProject(tpl, name) {
   return p;
 }
 
-function newProject() { showHome(true); }
+function newProject() { startNew("languages"); }
+/** Home, at the gallery of things to start from. */
+function startNew(mode) { showHome(true); home.show({ mode }); $("#home-new")?.scrollIntoView({ block: "start" }); $("#home-new .pick-search")?.focus({ preventScroll: true }); }
 
 async function renameProject() {
   const name = await promptDialog({ title: "Rename project", value: project.name, okLabel: "Rename" });
@@ -1206,14 +1219,7 @@ function pickTheme() {
   });
 }
 
-function showExamples() {
-  const grid = h("div", { class: "examples-grid" }, EXAMPLES.map((ex) =>
-    h("button", { class: "ex-card", onclick: () => { closeOverlay(); createProject(ex); toast(`Opened ${ex.name}. Press F5 to run.`, "ok"); } },
-      h("b", {}, ex.name), h("span", {}, ex.desc))));
-  openModal(h("div", { class: "modal", style: { width: "min(760px, calc(100vw - 32px))" } },
-    h("div", { class: "modal-head" }, "Open an example project"),
-    h("div", { class: "modal-body" }, h("p", {}, "Each example opens as a new project; your current work is kept."), grid)));
-}
+function showExamples() { startNew("examples"); }
 
 /* =====================================================================
  * Files: create / rename / delete / move
@@ -1258,10 +1264,10 @@ function defaultExt() {
 }
 
 async function newFileDialog(dir = selectedDir()) {
-  const prefix = dir ? dir + "/" : "";
-  const ext = defaultExt();
-  const v = await promptDialog({ title: "New file", message: `Use slashes to create folders, e.g. utils/helpers.${ext}`, value: `${prefix}untitled.${ext}`, select: [prefix.length, prefix.length + 8], okLabel: "Create" });
-  if (v) createFile(v.includes(".") || v.endsWith("/") ? v : `${v}.${ext}`, "");
+  const r = await askNewFile(API, { ext: defaultExt(), prefix: dir ? dir + "/" : "", taken: (p) => exists(p.replace(/\/$/, "")), languages: () => home.languages().filter((l) => l.id !== "love"), starter: (id) => { const st = starterFor(id); return st.text ? st : null; } });
+  if (!r) return;
+  const path = createFile(r.path, r.starter?.text || "");
+  if (path && r.starter && editor.getModel()) { editor.setPosition({ lineNumber: r.starter.line, column: r.starter.column }); editor.focus(); }
 }
 
 async function newFolderDialog(dir = selectedDir()) {
@@ -1361,7 +1367,7 @@ async function renameDialog(path) {
 
 async function deletePath(path) {
   const isFile = project.files[path] != null || isAsset(path);
-  if (settings.confirmDelete !== false && !(await confirmDialog({ title: "Delete", message: `Delete ${isFile ? "file" : "folder"} "${path}"${isFile ? "" : " and everything inside it"}? File > Local History can bring files back.`, okLabel: "Delete", danger: true }))) return;
+  if (settings.confirmDelete !== false && !(await confirmDialog({ title: "Delete", message: `Delete ${isFile ? "file" : "folder"} "${path}"${isFile ? "" : " and everything inside it"}? File > Earlier Versions can bring files back.`, okLabel: "Delete", danger: true }))) return;
   const files = isFile ? [path] : [...Object.keys(project.files), ...assetPaths()].filter((f) => f.startsWith(path + "/"));
   if (!isFile) project.dirs = project.dirs.filter((d) => d !== path && !d.startsWith(path + "/"));
   removeFiles(files);
@@ -1530,7 +1536,7 @@ function expandSelection(paths) {
 }
 async function deleteMany(paths) {
   const { files, dirs } = expandSelection(paths);
-  if (!(await confirmDialog({ title: "Delete", message: `Delete ${paths.length} selected item${paths.length === 1 ? "" : "s"} (${files.length} file${files.length === 1 ? "" : "s"})? File > Local History can bring files back.`, okLabel: "Delete", danger: true }))) return;
+  if (!(await confirmDialog({ title: "Delete", message: `Delete ${paths.length} selected item${paths.length === 1 ? "" : "s"} (${files.length} file${files.length === 1 ? "" : "s"})? File > Earlier Versions can bring files back.`, okLabel: "Delete", danger: true }))) return;
   project.dirs = project.dirs.filter((d) => !dirs.some((x) => d === x || d.startsWith(x + "/")));
   treeMulti.clear();
   removeFiles(files);
@@ -1796,7 +1802,7 @@ const projectMenuItems = () => [
   { label: "Share Project Link…", run: shareProject },
   "-",
   { label: "Collapse All Folders", run: () => { project.expanded = []; renderTree(); } },
-  { label: "Delete Project…", run: deleteProject },
+  { label: "Delete Project…", danger: true, run: deleteProject },
 ];
 
 /* =====================================================================
@@ -1851,14 +1857,17 @@ const LANG_STARTS = [
 let homeOpen = false, settingsOpen = false; // the page shown in the editor area
 let settingsTab = false; // Settings stays a tab while you switch to files, like any other tab
 const pageOpen = () => homeOpen || settingsOpen;
+let pagePanel = false; // Home and Settings hide the bottom panel until you ask for it
 const showWelcome = (on) => (on ? showHome(true) : closePages());
 
 function syncPages() {
   $("#home").classList.toggle("hidden", !homeOpen);
   $("#settings-page").classList.toggle("hidden", !settingsOpen);
   $("#editor-area").classList.toggle("home-open", pageOpen());
+  if (syncPages.was !== pageOpen()) { syncPages.was = pageOpen(); pagePanel = false; }
+  applyPanel();
   $('#activitybar [data-view="settings"]')?.classList.toggle("active", settingsOpen);
-  if (homeOpen) renderHome();
+  if (homeOpen) home?.draw();
   if (settingsOpen) renderSettingsPage();
   if (pageOpen()) { document.activeElement?.blur?.(); $("#sb-lang").textContent = ""; }
   renderTabs();
@@ -1920,71 +1929,6 @@ async function openRecent(id) {
   if (id !== project.id) { persistProject.flush(); await loadProject(id); }
   if (!project.active) { const first = project.open[0] || Object.keys(project.files).find(isRunnable) || Object.keys(project.files)[0]; if (first) return openFile(first); }
   if (project.active) showHome(false);
-}
-
-/** The online languages that are not listed on Home, in a searchable picker. Each starts with its own preset. */
-function pickMoreLanguages() {
-  const extra = ONLINE_LANGS.filter((o) => !LANG_STARTS.some((l) => l.id === o.id));
-  quickPick({
-    placeholder: "Start a project in another language (runs online)",
-    source: (q) => extra.map((o) => ({ o, m: fuzzy(q, o.name) })).filter((x) => x.m).sort((a, b) => (q ? b.m.score - a.m.score : a.o.name.localeCompare(b.o.name)))
-      .map(({ o, m }) => ({ iconHtml: fileIconSvg("x." + o.ext[0]), label: o.name, labelHtml: highlight(o.name, m.idx), desc: `main.${o.ext[0]}`, run: () => startLanguage({ id: o.id, name: o.name, ext: o.ext[0], online: true }) })),
-  });
-}
-
-function renderHome() {
-  const home = $("#home");
-  const action = (iconName, label, run, kb) => h("button", { class: "home-action", onclick: run }, icon(iconName), h("span", {}, label), kb ? h("kbd", {}, kbLabel(kb)) : null);
-  const recent = [...projectsIndex].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8).map((p) => {
-    let n = 0;
-    try { n = Object.keys(JSON.parse(localStorage.getItem("dexna:project:" + p.id)).files).length; } catch (_) {}
-    return h("button", { class: "recent-item", onclick: () => openRecent(p.id), title: p.name },
-      h("span", { class: "rn" }, p.name), h("span", { class: "rm" }, `${n} file${n === 1 ? "" : "s"}${p.updated ? ", " + ago(p.updated) : ""}`));
-  });
-  const langRow = (l) => h("button", { class: "lang-row", onclick: () => startLanguage(l) },
-    h("span", { class: "lc-icon", html: fileIconSvg("x." + l.ext) }), h("span", { class: "ln" }, l.name), h("span", { class: "ld" }, l.desc), h("span", { class: "lf" }, l.file || `main.${l.ext}`));
-  const localRows = LANG_STARTS.filter((l) => !l.online).map(langRow), onlineRows = LANG_STARTS.filter((l) => l.online).map(langRow);
-  const extra = ONLINE_LANGS.filter((o) => !LANG_STARTS.some((l) => l.id === o.id));
-  onlineRows.push(h("button", { class: "lang-row", onclick: pickMoreLanguages },
-    h("span", { class: "lc-icon" }, icon("more")), h("span", { class: "ln" }, "More..."), h("span", { class: "ld" }, `${extra.length} more: ${extra.slice(0, 6).map((o) => o.name).join(", ")} and others.`), h("span", { class: "lf" }, "")));
-  const exRows = EXAMPLES.map((ex) => {
-    const names = [...new Set(Object.keys(ex.files).map((f) => RUN_LANG[f.split(".").pop().toLowerCase()]).filter(Boolean))].map((k) => RUN_LANG_NAME[k] + (isOnline(k) ? " (online)" : ""));
-    return h("button", { class: "ex-row", title: ex.desc, onclick: () => { createProject(ex); toast(`Opened ${ex.name}. Press F5 to run.`, "ok"); } },
-      h("span", { class: "ex-name" }, ex.name), h("span", { class: "ex-meta" }, names.join(", ")));
-  });
-  const gameRows = GAMES.map((g) => h("button", { class: "ex-row", title: g.desc, onclick: () => { createProject(g); toast(`Opened ${g.name}. Press F5 to play.`, "ok"); } },
-    h("span", { class: "ex-name" }, g.name), h("span", { class: "ex-meta" }, g.desc)));
-  home.textContent = "";
-  home.append(h("div", { class: "home-inner" },
-    h("div", { class: "home-head" }, h("h1", {}, "Dexna"), h("p", { class: "home-sub" }, "Code editor and runner for the browser"),
-      settings.greetingName?.trim() ? h("p", { class: "home-greet" }, tweaks.greeting()) : null),
-    h("div", { class: "home-cols" },
-      h("div", {},
-        h("div", { class: "home-section" }, h("h2", {}, "Start"),
-          h("div", { class: "home-actions" },
-            action("newFile", "New file...", () => newFileDialog(""), "ctrl+alt+n"),
-            action("search", "Go to file...", () => quickOpen(), "ctrl+p"),
-            action("download", "Import project from ZIP...", () => $("#zip-upload").click()),
-            action("branch", "Open a GitHub repository...", () => github.ask()),
-            action("file", "Upload files...", () => { uploadTarget = ""; $("#file-upload").click(); }),
-            action("star", "Command palette...", () => quickOpen(">"), "ctrl+shift+p"),
-            action("branch", "Source control and history", () => setView("scm"), "ctrl+shift+g"),
-            action("tools", "Toolbox: regex, JSON, hashes, colors...", () => setView("tools")),
-            action("terminal", "Shell for your files", () => { showHome(false); cmdById("shell").run(); }),
-            action("chart", "Your coding activity", () => cmdById("activity").run()),
-            action("settings", "Settings and color themes", () => showSettings(true)),
-            action("info", "Languages and snippets", showLanguageGuide),
-            action("info", "Keyboard shortcuts", () => showShortcuts()))),
-        h("div", { class: "home-section" }, h("h2", {}, "Recent"),
-          recent.length ? h("div", { class: "recent-list" }, recent) : h("div", { class: "muted small" }, "Projects you create will show up here."))),
-      h("div", {},
-        plus?.homeSection(),
-        h("div", { class: "home-section" }, h("h2", {}, "New project"),
-          h("h3", {}, "Runs on your device"), h("div", { class: "lang-list" }, localRows),
-          h("h3", {}, "Runs online"), h("p", { class: "home-aside" }, "These compile on a public online service. Dexna asks before sending anything."), h("div", { class: "lang-list" }, onlineRows)),
-        h("div", { class: "home-section" }, h("h2", {}, "Game engines"), h("p", { class: "home-aside" }, "Small finished games to read, change and run. They play in the preview beside the editor."), h("div", { class: "ex-list" }, gameRows)),
-        h("div", { class: "home-section" }, h("h2", {}, "Examples"), h("div", { class: "ex-list" }, exRows)))),
-    h("p", { class: "home-note" }, "Python, JavaScript, TypeScript, Lua, SQL and web pages run on your device and your code stays in this browser. Online languages send the file you run to a public compiler, after you agree.")));
 }
 
 function rememberRecent(key) {
@@ -2362,7 +2306,8 @@ function renderOutline() {
     }
   };
   walk(syms, 0);
-  if (!el.children.length) el.append(h("div", { class: "empty" }, key ? "No symbols" : "No file open"));
+  if (!el.children.length) el.append(filter ? h("div", { class: "empty" }, "Nothing matches.") : emptyState("todo", !key ? "No file open" : key.endsWith(".py") && !symbolsCache.has(key) ? "Reading the file…" : "Nothing to list", key ? "The functions and classes of the open file show up here." : "Open a file to see its functions and classes here."));
+  $("#outline-filter").classList.toggle("hidden", !syms.length);
   highlightOutline();
 }
 function highlightOutline() {
@@ -2689,7 +2634,7 @@ const refreshProblems = debounce(() => {
         h("span", { class: "code" }, `${typeof m.code === "object" ? m.code.value : m.code || ""} [${m.startLineNumber}:${m.startColumn}]`)));
     }
   }
-  if (!byFile.size) el.append(h("div", { class: "empty" }, "No problems detected in the project."));
+  if (!byFile.size) el.append(emptyState("check", "No problems", "Errors and warnings in your files show up here."));
   $("#problems-badge").textContent = e + w || "";
   $("#sb-problems").innerHTML = `${iconSvg("error")}<span>${e}</span>${iconSvg("warning")}<span>${w}</span>`;
   renderTree();
@@ -2846,7 +2791,7 @@ async function runFile({ debug = false, stopOnEntry = false, path, mode = "run",
   if (/\.chip$/i.test(path)) return music.open(path);
   if (/\.circ$/i.test(path)) return circuit.open(path);
   const lang = runLangOf(path);
-  if (!lang) return toast(`Dexna can't run ${basename(path)}. Help > Languages lists the languages it runs.`, "warn");
+  if (!lang) return toast(`Dexna can't run ${basename(path)}. Help > Languages and Snippets lists the languages it runs.`, "warn");
   if (lang !== "python") {
     if (debug) return toast("The debugger works with Python files only.", "warn");
     if (mode !== "run") return toast(`${{ coverage: "Coverage", values: "Inline Values", trace: "Time Travel" }[mode] || "The profiler"} works with Python files only.`, "warn");
@@ -3836,7 +3781,7 @@ function setupAssistant() {
   });
   // in the editor's right-click menu, like VS Code's chat entries
   for (const [id, label, kind, order] of [["dexna.ai.explain", "Assistant: Explain This", "explain", 1], ["dexna.ai.fix", "Assistant: Find Bugs", "fix", 2]]) {
-    editor.addAction({ id, label, contextMenuGroupId: "0_assistant", contextMenuOrder: order, run: () => askAssistant(kind) });
+    editor.addAction({ id, label, contextMenuGroupId: "0_assistant", contextMenuOrder: order, precondition: "dexnaAssistant", run: () => askAssistant(kind) });
   }
 }
 /* Auto mode: where each code block of an answer goes, and typing it into the editor as it arrives. */
@@ -4411,7 +4356,7 @@ function renderWatches() {
       h("span", { class: "v", title: dbg.watchValues[w] || "" }, dbg.paused || dbg.watchValues[w] ? dbg.watchValues[w] ?? "..." : "-"),
       h("button", { class: "btn icon sm row-act", title: "Remove", onclick: () => { project.watches = project.watches.filter((x) => x !== w); persistProject(); renderWatches(); } }, icon("close"))));
   }
-  if (!project.watches.length) el.append(h("div", { class: "muted small pad" }, "No watch expressions"));
+  if (!project.watches.length) el.append(h("div", { class: "muted small pad" }, "Values you want to keep an eye on while debugging."));
 }
 $("#add-watch").onclick = async () => {
   const w = await promptDialog({ title: "Add watch expression", placeholder: "e.g. len(items) or items[j]", okLabel: "Add" });
@@ -4424,6 +4369,7 @@ $("#add-watch").onclick = async () => {
 function renderCallStack() {
   const el = $("#callstack");
   el.textContent = "";
+  for (const x of [el, $("#callstack-title")]) x.classList.toggle("hidden", !dbg.active);
   if (!dbg.paused || !dbg.info) { el.append(h("div", { class: "muted pad" }, dbg.active ? "Running…" : "Not paused")); return; }
   dbg.info.stack.forEach((f, i) => el.append(h("div", { class: "row" + (i === 0 ? " selected" : ""), style: { paddingLeft: "12px" }, onclick: () => openFile(f.file, { line: f.line }) },
     i === 0 ? fi("arrow", "warn") : h("span", { class: "fi" }), h("span", { class: "name" }, f.name === "<module>" ? "<module>" : f.name + "()"), h("span", { class: "meta" }, `${f.file}:${f.line}`))));
@@ -4439,7 +4385,7 @@ function renderBreakpointList() {
         h("button", { class: "btn icon sm row-act", onclick: (e) => { e.stopPropagation(); toggleBreakpoint(file, ln); } }, icon("close"))));
     }
   }
-  if (!el.children.length) el.append(h("div", { class: "muted pad" }, "No breakpoints"));
+  if (!el.children.length) el.append(h("div", { class: "muted small pad" }, "None yet. Click left of a line number, or press F9, and Debug pauses there."));
 }
 function renderDebugView() { renderWatches(); renderCallStack(); renderBreakpointList(); }
 $("#clear-bps").onclick = clearBreakpoints;
@@ -4480,7 +4426,7 @@ function renderVariables(vars, globals) {
   if (globals) tb.append(h("tr", {}, h("td", { colspan: 4, class: "t" }, "Locals")));
   add(vars || []);
   if (globals?.length) { tb.append(h("tr", {}, h("td", { colspan: 4, class: "t" }, "Globals"))); add(globals); }
-  if (!tb.children.length) tb.append(h("tr", {}, h("td", { colspan: 4, class: "t", style: { textAlign: "center", padding: "16px" } }, "No variables yet. Run a program or use the console.")));
+  if (!tb.children.length) tb.append(h("tr", { class: "none" }, h("td", { colspan: 4 }, emptyState("code", "No variables yet", "Run a Python program, then look here for what it stored."))));
 }
 
 /* =====================================================================
@@ -4506,7 +4452,7 @@ function addPlot(b64) {
 }
 function plotsClear() {
   $("#plots").textContent = "";
-  $("#plots").append(h("div", { class: "empty" }, "Figures from matplotlib (plt.show()) appear here."));
+  $("#plots").append(emptyState("chart", "No plots yet", "Charts from matplotlib show up here when a program calls plt.show().", ["Open an example", () => createProject(EXAMPLES.find((e) => e.id === "plotting"))]));
   unseenPlots = 0; $("#plots-badge").textContent = "";
 }
 function showImage(src) { openModal(h("div", { class: "modal image" }, h("img", { src }))); }
@@ -4794,7 +4740,7 @@ const runSearch = debounce(() => {
   out.textContent = "";
   const re = searchRegex();
   if (re === undefined) { $("#search-summary").textContent = "Invalid regular expression"; return; }
-  if (!re) { $("#search-summary").textContent = ""; return; }
+  if (!re) { $("#search-summary").textContent = ""; out.append(emptyState("search", "Search every file", "Type above to find text in the whole project, and replace it everywhere if you like.")); return; }
   let total = 0, files = 0;
   const hidden = isExcluded();
   for (const path of Object.keys(project.files).sort()) {
@@ -4813,9 +4759,12 @@ const runSearch = debounce(() => {
         h("span", { class: "meta" }, hit.line)));
     }
   }
-  $("#search-summary").textContent = total ? `${total} result${total > 1 ? "s" : ""} in ${files} file${files > 1 ? "s" : ""}` : "No results";
+  $("#search-summary").textContent = total ? `${total} result${total > 1 ? "s" : ""} in ${files} file${files > 1 ? "s" : ""}` : "Nothing found";
 }, 150);
 $("#search-input").addEventListener("input", runSearch);
+$("#btn-find").onclick = () => quickOpen();
+$("#btn-find").onmousedown = (e) => e.preventDefault(); // keeps the editor's focus
+$("#btn-find kbd").textContent = kbLabel("ctrl+p");
 for (const k of ["case", "word", "regex"]) $("#search-" + k).onclick = (e) => { searchState[k] = !searchState[k]; e.currentTarget.classList.toggle("on", searchState[k]); runSearch(); };
 $("#replace-all").onclick = async () => {
   const re = searchRegex();
@@ -4900,14 +4849,16 @@ const SETTINGS_SCHEMA = [
   { key: "confirmClose", label: "Ask before closing the tab", desc: "The browser asks \"Leave site?\" before the Dexna tab closes or reloads, so an accidental Ctrl+W does no harm.", type: "select", options: [["always", "Always"], ["unsaved", "Only with unsaved edits (auto save off)"]] },
   { key: "fullscreenCtrlW", label: "Ctrl+W in full screen closes the editor tab", desc: "Close the open file instead of the whole browser tab (Chrome and Edge). Outside full screen, browsers keep Ctrl+W for themselves.", type: "bool" },
   { key: "toggleFullscreen", label: "Full screen", desc: "Enter full screen now (Esc, held for a moment, leaves).", type: "action", btn: "Enter full screen", run: () => document.documentElement.requestFullscreen?.().catch(() => toast("The browser did not allow full screen.", "error")) },
-  { key: "confirmDelete", label: "Confirm before deleting", desc: "Ask before deleting a file or folder from the Explorer. Deleted files can be brought back from File > Local History either way.", type: "bool" },
+  { key: "confirmDelete", label: "Confirm before deleting", desc: "Ask before deleting a file or folder from the Explorer. Deleted files can be brought back from File > Earlier Versions either way.", type: "bool" },
   { key: "fileAssociations", label: "File associations", desc: "Open files that match a pattern as a given language, for example *.mdx as Markdown or *.jsonc as JSON.", type: "assoc" },
   { key: "sidebarSide", label: "Side bar position", desc: "Put the side bar (Explorer, Search and the rest) on the left or the right. The activity bar moves with it.", type: "select", options: [["left", "Left"], ["right", "Right"]] },
   { key: "panelSide", label: "Panel position", desc: "Show the panel (Terminal, Shell, Problems and the rest) below the editor or beside it.", type: "select", options: [["bottom", "Bottom"], ["right", "Right"]] },
   { key: "density", label: "Spacing", desc: "How tightly menus, tabs, the file tree and the bars are packed.", type: "select", options: [["compact", "Compact"], ["normal", "Normal"], ["comfortable", "Roomy"]] },
   { key: "uiFontSize", label: "Interface text size", desc: "Text size of menus, panels and the side bar.", type: "select", options: [[12, "Small"], [13, "Normal"], [14, "Large"], [15, "Larger"]] },
   { key: "fileIcons", label: "File icons", desc: "Colored badges for each file type, plain grey ones, or no badges.", type: "select", options: [["color", "Colorful"], ["simple", "Plain"], ["none", "None"]] },
-  { key: "showActivityBar", label: "Activity bar", desc: "The column of icons at the edge. Hidden, the views are still in the View menu and their shortcuts work.", type: "bool" },
+  { key: "showActivityBar", label: "Activity bar", desc: "The column of icons at the side. Hidden, the views are still in the View menu and their shortcuts work.", type: "bool" },
+  { key: "activityNames", label: "Names under the icons", desc: "Show what each icon of the activity bar is. They hide by themselves when the window is too low for them.", type: "bool" },
+  { key: "panelTabs", label: "Tabs in the bottom panel", desc: "Ticked ones are always in the bar. The others show up when there is something in them, and are under the arrow at the end of the bar.", type: "checks", picks: true, items: () => panels.items() },
   { key: "activityHidden", label: "Activity bar icons", desc: "Untick the ones you do not use.", type: "checks" },
   { key: "showStatusBar", label: "Status bar", desc: "The bar at the bottom with the line number, language and run status.", type: "bool" },
   { key: "terminalFontSize", label: "Terminal text size", desc: "Text size in the Terminal, Shell and Python console.", type: "select", options: [[11, "11"], [12, "12"], [13, "13"], [14, "14"], [15, "15"], [16, "16"]] },
@@ -4956,7 +4907,7 @@ const SETTINGS_SCHEMA = [
   { key: "runOnSave", label: "Run on save", desc: "Run the file each time you press Ctrl+S.", type: "bool" },
   { key: "testsOnSave", label: "Run tests on save", desc: "Run the project's Python tests each time you press Ctrl+S in a Python file.", type: "bool" },
   { key: "updateRefs", label: "Update references when moving files", desc: "When you rename or move a file, fix the imports, links and images that point to it.", type: "select", options: [["ask", "Ask each time"], ["always", "Always"], ["never", "Never"]] },
-  { key: "localHistory", label: "Local history", desc: "Keep earlier versions of every file as you edit, save and delete. File > Local History shows them. Stored in this browser.", type: "bool" },
+  { key: "localHistory", label: "Local history", desc: "Keep earlier versions of every file as you edit, save and delete. File > Earlier Versions shows them. Stored in this browser.", type: "bool" },
   { key: "clipboardHistory", label: "Clipboard history", desc: "Remember the last 40 things you copied or cut in Dexna, for Paste from Clipboard History (Ctrl+Shift+Alt+V). Stored in this browser.", type: "bool" },
   { key: "formatOnSave", label: "Format on save and run", desc: "Format the file when you press Ctrl+S and before running it. Python uses black, Lua uses StyLua, SQL uses sql-formatter.", type: "bool" },
   { key: "onlineRunners", label: "Online runners", desc: "C#, Java, C, C++, Go, Rust, Kotlin, PHP, Ruby and others cannot run in a browser. Dexna sends the file and the input you type to a public compiler (godbolt.org, ce.judge0.com or wandbox.org). Off, everything stays on your device.", type: "bool" },
@@ -5123,7 +5074,7 @@ function setView(view, { toggle = false } = {}) {
   $("#app").classList.toggle("show-sidebar", layout.sidebar);
   $$("#activitybar [data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "settings" ? settingsOpen : layout.sidebar && b.dataset.view === layout.view));
   $$("#sidebar .view").forEach((v) => v.classList.toggle("active", v.dataset.view === layout.view));
-  if (layout.view === "search" && layout.sidebar) setTimeout(() => $("#search-input").focus(), 0);
+  if (layout.view === "search" && layout.sidebar) setTimeout(() => { $("#search-input").focus(); if (!$("#search-input").value) runSearch(); }, 0);
   if (layout.view === "packages" && layout.sidebar) { renderPackagesView(); if (!installedPkgs.length) refreshPackages(); }
   if (layout.view === "outline") renderOutline();
   if (layout.view === "assistant" && layout.sidebar) assistant?.show();
@@ -5132,22 +5083,24 @@ function setView(view, { toggle = false } = {}) {
 }
 $$("#activitybar [data-view]").forEach((b) => (b.onclick = () => (b.dataset.view === "settings" ? (settingsOpen ? closePage("settings") : showSettings(true)) : setView(b.dataset.view, { toggle: true }))));
 
+const panelShown = () => layout.panelOpen && (!pageOpen() || pagePanel);
+function applyPanel() { $("#app").classList.toggle("no-panel", !panelShown()); if (!panelShown()) $("#app").classList.remove("panel-max"); }
 function showPanel(name) {
   layout.panelOpen = true;
+  if (pageOpen()) pagePanel = true;
   if (name) layout.panel = name;
-  $("#app").classList.remove("no-panel");
+  if (!$(`.panel-view[data-panel="${layout.panel}"]`) && panels) layout.panel = "terminal";
+  applyPanel();
   $$(".panel-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.panel === layout.panel));
   $$(".panel-view").forEach((v) => v.classList.toggle("active", v.dataset.panel === layout.panel));
   if (layout.panel === "plots") { unseenPlots = 0; $("#plots-badge").textContent = ""; }
   if (layout.panel === "console" && !consoleTerm.inputActive) setTimeout(() => consoleInput.focus(), 0);
+  panels?.refresh();
   saveLayout();
 }
 function togglePanel() {
-  layout.panelOpen = !layout.panelOpen;
-  $("#app").classList.toggle("no-panel", !layout.panelOpen);
-  $("#app").classList.remove("panel-max");
-  if (layout.panelOpen) showPanel();
-  saveLayout();
+  if (panelShown()) { if (pageOpen()) pagePanel = false; else layout.panelOpen = false; applyPanel(); saveLayout(); }
+  else showPanel();
 }
 $$(".panel-tabs button").forEach((b) => (b.onclick = () => showPanel(b.dataset.panel)));
 $("#panel-close").onclick = togglePanel;
@@ -5281,7 +5234,7 @@ const COMMANDS = [
   { id: "data-explorer", label: "Open in Data Explorer (CSV, TSV, JSON)", cat: "View", run: () => showDataExplorer(API) },
   { id: "db-open", label: "Open Database (SQLite)…", cat: "View", run: () => {
     const dbs = Object.keys(project.assets || {}).filter((p) => DB_RE.test(p));
-    if (!dbs.length) return toast("No database in this project yet. Upload a .db, .sqlite or .sqlite3 file (File > Upload Files), or use Query CSV or JSON with SQL.", "info", 7000);
+    if (!dbs.length) return toast("No database in this project yet. Upload a .db, .sqlite or .sqlite3 file (File > Open > Files from This Device), or use Query CSV or JSON with SQL.", "info", 7000);
     if (dbs.length === 1) return showDatabase(API, dbs[0]);
     quickPick({ placeholder: "Pick a database", source: (qq) => dbs.filter((p) => !qq || p.toLowerCase().includes(qq.toLowerCase())).map((p) => ({ label: p, run: () => showDatabase(API, p) })) });
   } },
@@ -5316,6 +5269,12 @@ const COMMANDS = [
   { id: "delete-project", label: "Delete Project…", cat: "File", run: deleteProject },
   { id: "format", label: "Format Document", cat: "Edit", kb: "shift+alt+f", run: formatDocument },
   { id: "organize", label: "Organize Imports (Python)", cat: "Edit", kb: "shift+alt+o", run: organizeImports },
+  ...[["undo", "Undo", "undo"], ["redo", "Redo", "redo"], ["cut", "Cut", "editor.action.clipboardCutAction"], ["copy", "Copy", "editor.action.clipboardCopyAction"]].map(([id, label, action]) => ({ id, label, cat: "Edit", run: () => { if (editor?.getModel()) { editor.focus(); editor.trigger("menu", action); } } })),
+  { id: "paste", label: "Paste", cat: "Edit", run: async () => {
+    if (!editor?.getModel()) return;
+    try { const text = await navigator.clipboard.readText(); editor.focus(); editor.trigger("keyboard", "paste", { text }); } catch (_) { toast(`Your browser does not let menus paste. Press ${kbLabel("ctrl+v")} instead.`); }
+  } },
+  { id: "goto-def", label: "Go to Definition", cat: "Go", run: () => { editor.focus(); editor.getAction("editor.action.revealDefinition")?.run(); } },
   { id: "find", label: "Find", cat: "Edit", run: () => { editor.focus(); editor.getAction("actions.find")?.run(); } },
   { id: "replace", label: "Replace", cat: "Edit", run: () => { editor.focus(); editor.getAction("editor.action.startFindReplaceAction")?.run(); } },
   { id: "comment", label: "Toggle Line Comment", cat: "Edit", run: () => { editor.focus(); editor.getAction("editor.action.commentLine")?.run(); } },
@@ -5354,7 +5313,7 @@ const COMMANDS = [
 const API = {
   h, $, icon, iconSvg, fileIconSvg, esc, debounce, toast, ago, LS, cfg, settings, layout,
   get monaco() { return monaco; }, get editor() { return editor; }, get project() { return project; }, models,
-  openModal, closeModal: () => closeOverlay?.(), quickPick, confirmDialog, promptDialog, showMenu, quickOpen: (p) => quickOpen(p),
+  emptyState, openModal, closeModal: () => closeOverlay?.(), quickPick, confirmDialog, promptDialog, showMenu, quickOpen: (p) => quickOpen(p),
   openFile, textOf, langOf, langName, currentPath, modelFor: ensureModel, currentFiles: () => project?.files || {},
   writeFiles: (changes) => applyFileChanges(changes, { silent: true }), removeFiles, assetDataUrl, assetFiles: () => Object.fromEntries(assetBytes), addAssets: (m) => addAssets(m), persist: () => persistProject(),
   setView, showPanel, setSetting, setStatusFlash, downloadBlob, resolveRef, save: () => saveCommand(), closeActive: () => project.active && closeTab(project.active),
@@ -5366,7 +5325,7 @@ const API = {
   effectiveTheme: () => effectiveTheme(), themeExists: (id) => !!THEME_BY_ID[id], themeById: (id) => THEME_BY_ID[id],
   refreshEditorOptions: () => editor?.updateOptions(editorOptions()), rerenderSettings: () => settingsOpen && renderSettingsPage(),
   mkdir: (d) => { addDirs(d); persistProject(); renderTree(); }, rmdir: (d) => { project.dirs = project.dirs.filter((x) => x !== d && !x.startsWith(d + "/")); persistProject(); renderTree(); },
-  canPreview: (p) => !!plus?.canPreview(p), movePath: (a, b) => movePath(a, b), runFile: (path) => runFile({ path }), createProject: (tpl, name) => createProject(tpl, name), refreshHome: () => homeOpen && renderHome(),
+  canPreview: (p) => !!plus?.canPreview(p), movePath: (a, b) => movePath(a, b), runFile: (path) => runFile({ path }), createProject: (tpl, name) => createProject(tpl, name), refreshHome: () => homeOpen && home.draw(),
 };
 // internals for the workspace and editing commands (workkit.js, editkit.js)
 API.ws = { dirty, commitDirty, closeTab, allTabs, isPinned, togglePin, renderTabs, renderTree, expandTo, selectTreeRow, renameDialog, newFileDialog, deletePath, duplicateFile, createFile, relPath };
@@ -5428,7 +5387,7 @@ COMMANDS.push(...createSlides(API, extras).commands, ...createKanban(API).comman
   ...secrets.commands, ...uses.commands, ...createCompare(API).commands, ...openEditors.commands, ...macros.commands);
 mdBlocks = createMdBlocks(API, { extForFence, nameOf: (ext) => RUN_LANG_NAME[runLangOf("x." + ext)] || ext });
 COMMANDS.push(...mdBlocks.commands);
-API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) renderHome(); };
+API.rerenderFiles = () => { renderTree(); renderTabs(); if (homeOpen) home.draw(); };
 API.flush = () => persistProject.flush();
 API.refreshLook = () => look?.updateBackdrop();
 API.applyTheme = () => applyTheme();
@@ -5474,12 +5433,38 @@ API.queryTable = (p) => queryTable(API, p);
 API.commitDirty = () => commitDirty();
 API.showQr = (text, title) => showQr(text, title);
 API.runCommand = (id) => cmdById(id)?.run();
+API.running = () => !!state.busy || !!dbg.active;
+API.panelShown = panelShown;
+home = createHome(API, {
+  languages: () => LANG_STARTS, moreLanguages: () => ONLINE_LANGS.filter((o) => !LANG_STARTS.some((l) => l.id === o.id)), examples: EXAMPLES, games: GAMES, projects: () => projectsIndex, currentId: () => project?.id,
+  templates: () => plus?.templates || [], fromTemplate: (t) => plus.fromTemplate(t), startLanguage, openProject: openRecent, isRunnable, greeting: () => tweaks.greeting(), newFile: () => newFileDialog(""),
+  openExample: (x, game) => { createProject(x); toast(`Opened ${x.name}. Press F5 to ${game ? "play" : "run"}.`, "ok"); },
+  openMenu: () => [["Files from This Device…", "upload"], ["Project from a ZIP…", "import-zip"], ["File from a Web Address…", "import-url"], null, ["GitHub Repository…", "gh-open"], ["GitHub Gist…", "gh-gist-open"]].map((x) => (x ? { label: x[0], run: () => cmdById(x[1]).run() } : "-")),
+});
+API.home = home;
+palette = createPalette(API, {
+  editorActions: () => (editor ? editor.getSupportedActions().filter((a) => a.label).map((a) => ({ label: a.label, run: () => { editor.focus(); macros?.noteAction(a.id, a.label); a.run(); } })) : []),
+  calcItems: (q) => extras.calcItems(q), symbolItems: (q) => more.symbolItems(q), helpItems: (p) => extras.helpItems(p), isExcluded: () => isExcluded(), findSettings: (q) => settingsUi.find(q), openSetting: (key) => showSettings(true, { key }),
+  createFile: (p) => createFile(p), searchText: (t) => { setView("search"); $("#search-input").value = t; runSearch(); },
+  lineItems(q) {
+    const n = parseInt(q, 10);
+    return editor.getModel() ? [{ label: Number.isFinite(n) ? `Go to line ${n}` : `Type a line number (1-${editor.getModel().getLineCount()})`, run: () => Number.isFinite(n) && openFile(project.active, { line: n }) }] : [];
+  },
+  fileSymbols(t) {
+    const flat = [], walk = (l) => l.forEach((x) => { flat.push(x); walk(x.children || []); });
+    walk(symbolsCache.get(project.active) || []);
+    return flat.map((x) => ({ s: x, m: fuzzy(t, x.name) })).filter((x) => x.m).map(({ s: x, m }) => ({ iconHtml: symIconHtml(x.kind), label: x.name, labelHtml: highlight(x.name, m.idx), desc: x.kind + ", line " + x.line, run: () => openFile(project.active, { line: x.line, col: x.col }) }));
+  },
+});
+panels = createPanels(API);
+API.panels = panels;
 Object.defineProperty(API, "terminal", { get: () => terminal });
 API.refreshProjectUi = () => { for (const p of models.keys()) renderBreakpointDecos(p); renderBreakpointList(); renderTree(); renderTabs(); renderPackagesView(); updateRunTarget(); github.statusBranch(); markBpsDirty(); };
 COMMANDS.push(...github.commands);
 const offline = createOffline(API);
 COMMANDS.push(...offline.commands);
 
+createMenuBar(API, popup);
 macros.syncCommands(); // saved macros are commands too
 const normKb = (kb) => { const parts = kb.split("+"); const key = parts.pop(); return ["ctrl", "alt", "shift"].filter((m) => parts.includes(m)).concat(key).join("+"); };
 const keymap = new Map();
@@ -5571,75 +5556,7 @@ async function saveCommand() {
   if (settings.testsOnSave && currentPath()?.endsWith(".py") && !state.busy) cmdById("tests-run-all")?.run();
 }
 
-function quickOpen(prefix = "") {
-  quickPick({
-    placeholder: "Search files by name (> commands, : line, @ symbols, # symbols in every file, = calculator, ? help)",
-    value: prefix,
-    source: (q) => {
-      if (q.startsWith(">")) {
-        const t = q.slice(1).trim();
-        const recentCmds = LS.get("recentCommands", []);
-        const used = (label, run) => () => { LS.set("recentCommands", [label, ...LS.get("recentCommands", []).filter((l) => l !== label)].slice(0, 8)); run(); };
-        const own = COMMANDS.filter((c) => !c.hidden).map((c) => ({ label: cmdTitle(c), kb: c.kb, run: c.run }));
-        const seen = new Set(own.map((o) => o.label.replace(/^.*?: /, "").toLowerCase()));
-        const ed = editor ? editor.getSupportedActions().filter((a) => a.label && !seen.has(a.label.toLowerCase())).map((a) => ({ label: a.label, run: () => { editor.focus(); macros?.noteAction(a.id, a.label); a.run(); } })) : [];
-        const all = [...own, ...ed];
-        if (!t) { // nothing typed: the commands you used last come first
-          const byLabel = new Map(all.map((c) => [c.label, c]));
-          const recent = recentCmds.map((l) => byLabel.get(l)).filter(Boolean);
-          return [...recent.map((c) => ({ label: c.label, desc: kbLabel(c.kb) || "recently used", run: used(c.label, c.run) })), ...all.filter((c) => !recentCmds.includes(c.label)).map((c) => ({ label: c.label, desc: kbLabel(c.kb), run: used(c.label, c.run) }))];
-        }
-        return all.map((c) => ({ ...c, m: fuzzy(t, c.label) })).filter((c) => c.m)
-          .sort((a, b) => b.m.score - a.m.score).map((c) => ({ label: c.label, labelHtml: highlight(c.label, c.m.idx), desc: kbLabel(c.kb), run: used(c.label, c.run) }));
-      }
-      if (q.startsWith("=")) return extras.calcItems(q.slice(1));
-      if (q.startsWith("#")) return more.symbolItems(q.slice(1).trim());
-      if (q.startsWith("?")) return extras.helpItems((p) => quickOpen(p));
-      if (q.startsWith(":")) {
-        const n = parseInt(q.slice(1), 10);
-        return editor.getModel() ? [{ label: Number.isFinite(n) ? `Go to line ${n}` : `Type a line number (1-${editor.getModel().getLineCount()})`, run: () => Number.isFinite(n) && openFile(project.active, { line: n }) }] : [];
-      }
-      if (q.startsWith("@")) {
-        const t = q.slice(1);
-        const flat = [];
-        const walk = (l) => l.forEach((s) => { flat.push(s); walk(s.children || []); });
-        walk(symbolsCache.get(project.active) || []);
-        return flat.map((s) => ({ s, m: fuzzy(t, s.name) })).filter((x) => x.m).map(({ s, m }) => ({ iconHtml: symIconHtml(s.kind), label: s.name, labelHtml: highlight(s.name, m.idx), desc: s.kind + ", line " + s.line, run: () => openFile(project.active, { line: s.line, col: s.col }) }));
-      }
-      const files = Object.keys(project.files).filter((f) => !isExcluded()(f));
-      if (!q) {
-        const recent = [...project.open].reverse();
-        return [...recent, ...files.filter((f) => !recent.includes(f))].map((f) => ({ iconHtml: fileIconSvg(f), label: basename(f), detail: dirname(f), desc: project.open.includes(f) ? "open" : "", run: () => openFile(f) }));
-      }
-      return files.map((f) => ({ f, m: fuzzy(q, f) })).filter((x) => x.m).sort((a, b) => b.m.score - a.m.score)
-        .map(({ f, m }) => ({ iconHtml: fileIconSvg(f), label: f, labelHtml: highlight(f, m.idx), run: () => openFile(f) }));
-    },
-  });
-}
-
-const MENUS = {
-  File: ["collab-start", "collab-join", "-", "new-file", "new-folder", "new-project", "nb-new", "http-new", "examples", "-", "cp-save", "cp-show", "-", "upload", "import-url", "import-zip", "gh-open", "gh-gist-open", "add-gitignore", "add-license", "wk-readme", "wk-editorconfig", "download", "download-file", "share", "code-image", "tpl-save", "tpl-new", "-", "save", "close-tab", "wk-revert", "-", "scm-commit", "scm-diff", "scm-history", "gh-pull", "gh-push", "gh-branch", "gh-pr", "gh-issues", "gh-publish", "gh-gist", "-", "patch-make", "patch-apply", "-", "lh-timeline", "history-replay", "lh-deleted", "-", "wk-trim-all", "wk-lf-all", "wk-bulk-rename", "wk-dupes", "-", "cmp-project", "cmp-copy", "-", "kb-new", "kb-open", "sl-new", "sl-present", "sl-export", "spr-new", "spr-edit", "tm-new", "tm-open", "sfx-open", "mus-new", "mus-open", "circ-new", "circ-open", "-", "rename-project", "duplicate-project", "delete-project"],
-  Edit: ["find", "replace", "find-files", "-", "format", "format-all", "organize", "surround", "comment", "rename-symbol", "-", "bm-toggle", "bm-next", "bm-prev", "-", "comment-add", "comments-show", "-", "extract-variable", "extract-variable-all", "extract-function", "docstring", "generate-tests", "transform", "-", "ek-seq", "ek-select-re", "ek-symbol", "ek-log", "-", "nav-back", "nav-forward", "nav-last-edit", "project-symbols", "-", "compare-file", "compare-clip", "-", "align", "regex-tester", "json-types", "json-query", "find-unused", "line-history", "-", "clip-paste", "snippet-insert", "snippet-save", "snippets", "-", "mc-record", "mc-play", "mc-play-n", "mc-lines", "mc-save", "mc-saved", "-", "palette"],
-  Text: [...extras.textMenu, "-", "ek-keep", "ek-drop", "ek-prefix", "ek-suffix", "ek-sort-col", "ek-texttable", "ek-stats"],
-  Run: ["run", "debug", "debug-entry", "run-to-cursor", "run-sel", "stop", "-", "run-history", "run-history-file", "-", "run-settings", "run-values", "run-trace", "run-coverage", "run-profile", "coverage-clear", "-", "tests-run-all", "tests-run-file", "tests-show", "-", "http-send", "-", "bp", "clear-bps", "-", "restart", "clear-term", "dk-term-copy", "-", "run-on-save"],
-  View: ["project-map", "find-cycles", "diagram-classes", "diagram-calls", "code-health", "sec-scan", "cg-show", "check-html", "unused-css", "export-single-html", "data-explorer", "query-table", "db-open", "-", "explorer", "find-files", "scm-view", "outline", "debug-view", "packages", "tools-view", "assistant", "-", "sidebar", "panel", "console", "shell", "notes", "problems", "error-lens", "todos", "bm-list", "-", "focus", "activity", "-", "layout-sidebar-side", "layout-panel-side", "layout-activitybar", "layout-statusbar", "-", "split", "md-preview", "zen", "stats", "-", "zoom-in", "zoom-out", "minimap", "wrap", "wk-ln", "wk-ws", "wk-sticky", "wk-crumbs", "uses-toggle", "oe-toggle", "theme", "-", "look-pick", "bg-pick", "theme-new", "theme-picture", "theme-import", "-", "ambient-pick", "focus-mode", "typewriter"],
-  Help: ["home", "language-guide", "shortcuts", "keys-change", "examples", "calc", "dk-http", "dk-ascii", "dk-cron", "-", "tour-start", "tour-new", "tour-add", "-", "settings-json", "project-settings", "profile-switch", "-", "app-install", "offline-info", "offline-clear", "-", "about"],
-};
-function buildMenus() {
-  const bar = $("#menus");
-  for (const [name, ids] of Object.entries(MENUS)) {
-    const btn = h("button", {}, name);
-    const open = () => {
-      hideMenu();
-      btn.classList.add("open");
-      const r = btn.getBoundingClientRect();
-      showMenu(r.left, r.bottom + 2, ids.map((id) => (id === "-" ? "-" : { label: cmdById(id).label, kb: cmdById(id).kb, run: () => cmdById(id).run() })), btn);
-    };
-    btn.onclick = () => (btn.classList.contains("open") ? hideMenu() : open());
-    btn.onmouseenter = () => { if ($(".menus > button.open") && !btn.classList.contains("open")) open(); };
-    bar.append(btn);
-  }
-}
+function quickOpen(prefix = "") { palette.open(prefix); }
 
 /* ---------- Help: keyboard shortcuts, language guide, about ---------- */
 function showShortcuts(initialQuery = "") {
@@ -5800,6 +5717,7 @@ function wireStatic() {
   const isolated = self.crossOriginIsolated;
   iso.innerHTML = isolated ? `${iconSvg("bolt")}<span>Full mode</span>` : `${iconSvg("circle")}<span>Limited mode</span>`;
   iso.title = isolated ? "Cross-origin isolated: input(), Stop and the debugger are enabled" : "Not cross-origin isolated: input() and the debugger are unavailable. Reload the page to enable them.";
+  if (!isolated) { iso.classList.add("clickable"); iso.onclick = async () => { if (await confirmDialog({ title: "Limited mode", message: "Python's input(), the Stop button and the debugger need Full mode. Reloading the page usually turns it on.", okLabel: "Reload" })) { if (!dirty.size) window.__dexnaReloading = true; location.reload(); } }; }
   $("#sb-indent").textContent = `Spaces: ${settings.tabSize}`;
   window.addEventListener("beforeunload", (e) => {
     LS.set("layout", layout);
@@ -5823,7 +5741,6 @@ async function boot() {
   tweaks.apply();
   applyTheme();
   wireStatic();
-  buildMenus();
   setupResizers();
   if (layout.view === "settings") layout.view = "explorer";
   const sidebarWasOpen = layout.sidebar;
@@ -5899,7 +5816,7 @@ async function boot() {
   refreshProblems();
   renderVariables([]);
   plotsClear();
-  terminal.system("Dexna is ready. F5 runs the current file, F6 debugs it, Ctrl+Shift+P lists all commands.");
+  terminal.system("Ready. Press Run (F5) to run the open file. What it prints shows up here.");
   consoleTerm.system("Python console. Variables from your last run are available here, for example: [x**2 for x in range(10)]");
   splash.classList.add("fade");
   setTimeout(() => splash.remove(), 400);

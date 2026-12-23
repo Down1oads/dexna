@@ -4,6 +4,7 @@
 export function createOpenEditors(A) {
   const { h, icon, LS } = A;
   const ws = A.ws;
+  let asked = false; // shown on request, whatever the number of files
   let el = null, list = null, count = null, acts = null;
   const collapsed = () => !!LS.get("openEditors:collapsed");
   const hidden = () => !!LS.get("openEditors:hidden");
@@ -30,9 +31,9 @@ export function createOpenEditors(A) {
 
   function render() {
     if (!A.project || !mount()) return;
-    el.classList.toggle("hidden", hidden());
     el.classList.toggle("collapsed", collapsed());
     const tabs = ws.allTabs(), active = A.project.active;
+    el.classList.toggle("hidden", hidden() || (tabs.length < 2 && !asked)); // one file is already marked in the tree below
     const unsaved = tabs.filter((k) => ws.dirty.has(k)).length;
     count.textContent = tabs.length ? String(tabs.length) : "";
     count.title = unsaved ? `${tabs.length} open, ${unsaved} unsaved` : `${tabs.length} open`;
@@ -62,7 +63,7 @@ export function createOpenEditors(A) {
     render,
     commands: [
       { id: "oe-toggle", label: "Toggle Open Editors in the Explorer", cat: "View", run: () => { LS.set("openEditors:hidden", !hidden()); render(); A.toast(hidden() ? "Open Editors hidden" : "Open Editors shown", "info"); } },
-      { id: "oe-focus", label: "Focus Open Editors", cat: "View", run: () => { LS.set("openEditors:hidden", false); LS.set("openEditors:collapsed", false); A.setView("explorer"); render(); el?.querySelector(".oe-row.selected, .oe-row")?.scrollIntoView({ block: "nearest" }); } },
+      { id: "oe-focus", label: "Focus Open Editors", cat: "View", run: () => { asked = true; LS.set("openEditors:hidden", false); LS.set("openEditors:collapsed", false); A.setView("explorer"); render(); el?.querySelector(".oe-row.selected, .oe-row")?.scrollIntoView({ block: "nearest" }); } },
     ],
   };
 }

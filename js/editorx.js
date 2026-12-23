@@ -62,7 +62,7 @@ export function createEditorX(A) {
   let applying = false;
 
   /* ---------------- merge conflicts ---------------- */
-  let conflictDecos = null, lensCmd = null;
+  let conflictDecos = null, lensCmd = null, conflictKey = null;
   function mergeText(model, lines) { applying = true; ed().pushUndoStop(); ed().executeEdits("conflict", [{ range: model.getFullModelRange(), text: lines.join(model.getEOL()) }]); ed().pushUndoStop(); applying = false; }
   function resolveAt(model, startLine, choice) {
     const lines = model.getLinesContent(), c = findConflicts(lines).find((x) => x.start === startLine - 1);
@@ -88,6 +88,7 @@ export function createEditorX(A) {
       line(c.mid + 1, c.mid + 1, "cf-marker"); line(c.mid + 2, c.end, "cf-incoming", { ruler: "#3b82f680" }); line(c.end + 1, c.end + 1, "cf-marker cf-marker-inc");
     }
     conflictDecos.set(d);
+    (conflictKey ||= e.createContextKey("dexnaConflicts", false)).set(d.length > 0);
   }
   const refreshConflicts = A.debounce(decorateConflicts, 150);
   const countConflicts = () => { const m = ed()?.getModel(); return m ? findConflicts(m.getLinesContent()).length : 0; };
@@ -215,7 +216,7 @@ export function createEditorX(A) {
     e.onDidChangeModelContent(() => { if (!applying) refreshConflicts(); if (blameOn) refreshBlame(); });
     e.onDidChangeCursorPosition(() => { if (blameOn) refreshBlame(); });
     onModel();
-    e.addAction({ id: "dx.nextConflict", label: "Go to Next Merge Conflict", contextMenuGroupId: "navigation", contextMenuOrder: 10, precondition: undefined, run: () => goConflict(1) });
+    e.addAction({ id: "dx.nextConflict", label: "Go to Next Merge Conflict", contextMenuGroupId: "navigation", contextMenuOrder: 10, precondition: "dexnaConflicts", run: () => goConflict(1) });
   }
 
   const commands = [

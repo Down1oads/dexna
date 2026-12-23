@@ -405,7 +405,7 @@ export const STARTERS = {
   ),
   wat: L(
     ";; Press F5 to run. WebAssembly text is compiled and run by your browser.",
-    ";; Imports for output come from \"env\" (see Help > Languages for the list).",
+    ";; Imports for output come from \"env\" (see Help > Languages and Snippets).",
     "(module",
     "  (import \"env\" \"print\" (func $print (param i32 i32)))       ;; a string: address, length",
     "  (import \"env\" \"print_i32\" (func $print_i32 (param i32)))",

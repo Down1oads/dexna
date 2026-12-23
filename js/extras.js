@@ -259,7 +259,7 @@ export function createExtras(A) {
     const all = allBookmarks();
     const badge = document.getElementById("bookmarks-badge");
     if (badge) badge.textContent = all.length || "";
-    if (!all.length) { root.replaceChildren(h("div", { class: "empty" }, "No bookmarks. Press Ctrl+Alt+K on a line to bookmark it; Ctrl+Alt+L and Ctrl+Alt+J jump between them.")); return; }
+    if (!all.length) { root.replaceChildren(A.emptyState("bookmark", "No bookmarks yet", `Mark a line to come back to it: ${A.kbLabel("ctrl+alt+k")} marks one, ${A.kbLabel("ctrl+alt+l")} goes to the next.`, ["Bookmark this line", () => toggleBookmark()])); return; }
     const groups = {};
     for (const b of all) (groups[b.path] ||= []).push(b);
     root.replaceChildren(h("div", { class: "list-tools" }, h("button", { class: "btn sm", onclick: clearBookmarks }, "Remove all")),
@@ -295,7 +295,7 @@ export function createExtras(A) {
     if (badge) badge.textContent = all.length || "";
     const tags = [...new Set(all.map((t) => t.tag))];
     const shown = all.filter((t) => !todoFilter.size || todoFilter.has(t.tag));
-    if (!all.length) { root.replaceChildren(h("div", { class: "empty" }, "No TODO, FIXME, HACK, BUG or NOTE comments in this project.")); return; }
+    if (!all.length) { root.replaceChildren(A.emptyState("todo", "Nothing to do", "Comments that start with TODO, FIXME, HACK, BUG or NOTE are collected here.")); return; }
     const groups = {};
     for (const t of shown) (groups[t.path] ||= []).push(t);
     root.replaceChildren(h("div", { class: "list-tools" }, tags.map((tg) => h("button", { class: "toggle tag-chip t-" + tg.toLowerCase() + (todoFilter.has(tg) ? " on" : ""), onclick: () => { if (todoFilter.has(tg)) todoFilter.delete(tg); else todoFilter.add(tg); renderTodos(); } }, `${tg} ${all.filter((t) => t.tag === tg).length}`))),
@@ -866,7 +866,7 @@ body.overview #bar, body.overview #num, body.overview #help { display: none; }
   /* =====================================================================
    * Wiring
    * ===================================================================== */
-  const toolbox = createToolbox(document.getElementById("tools-root"), { h, icon, toast, insertText, showDiff, LS: A.LS });
+  const toolbox = createToolbox(document.getElementById("tools-root"), { h, icon, toast, insertText, showDiff, LS: A.LS, command: (id) => A.commands().find((c) => c.id === id)?.run() });
 
   const commands = [
     { id: "md-export-html", label: "Markdown: Export as HTML", cat: "File", run: exportMarkdownHtml },

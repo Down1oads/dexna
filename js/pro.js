@@ -200,7 +200,7 @@ export function createPro(A) {
     const b = h("button", { "data-panel": "response" }, "Response");
     b.onclick = () => A.showPanel("response");
     tabs.append(b);
-    resp.el = h("div", { class: "rs-view" }, h("div", { class: "tst-empty" }, h("p", {}, "Responses from .http files show here. File > New HTTP Request File makes one with examples.")));
+    resp.el = h("div", { class: "rs-view" }, A.emptyState("send", "No response yet", "Write web requests in an .http file and send them from there. The answer shows up here.", ["Make one with examples", () => A.runCommand("http-new")]));
     body.append(h("div", { class: "panel-view", "data-panel": "response" }, resp.el));
   }
   buildTab();
@@ -214,7 +214,7 @@ export function createPro(A) {
     onSetting(key) { if (key === "errorLens") refreshAllLens(); },
     commands: [
       { id: "error-lens", label: "Toggle Error Lens (Problems at the End of the Line)", cat: "View", run: () => A.setSetting("errorLens", (A.settings.errorLens || "off") === "off" ? "all" : "off") },
-      { id: "http-send", label: "Send HTTP Request", cat: "Run", kb: "ctrl+alt+r", run: () => { const p = A.currentPath(); if (!p || !/\.(http|rest)$/.test(p)) return toast("Open an .http file first (File > New HTTP Request File).", "info"); send(p, A.editor.getPosition()?.lineNumber); } },
+      { id: "http-send", label: "Send HTTP Request", cat: "Run", kb: "ctrl+alt+r", run: () => { const p = A.currentPath(); if (!p || !/\.(http|rest)$/.test(p)) return toast("Open an .http file first (File > New > HTTP Requests).", "info"); send(p, A.editor.getPosition()?.lineNumber); } },
       { id: "http-new", label: "New HTTP Request File", cat: "File", run: () => { let n = "requests.http", i = 2; while (A.currentFiles()[n] != null) n = `requests-${i++}.http`; A.writeFiles({ [n]: SAMPLE_HTTP }); A.rerenderFiles?.(); A.openFile(n); } },
     ],
   };

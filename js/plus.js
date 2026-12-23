@@ -248,7 +248,7 @@ export function createPlus(A) {
 
   const CMDS = {
     help: { usage: "help", desc: "List the commands", run() {
-      line(txt("Commands work on this project's files. Deleted files can be brought back from File > Local History.", "sh-dim"));
+      line(txt("Commands work on this project's files. Deleted files can be brought back from File > Earlier Versions.", "sh-dim"));
       for (const [n, c] of Object.entries(CMDS)) line(txt(c.usage.padEnd(30), "sh-cmd"), txt(c.desc, "sh-dim"));
       line(txt("Tab completes names, Up and Down go through earlier commands, Ctrl+L clears.", "sh-dim"));
     } },
@@ -543,26 +543,18 @@ export function createPlus(A) {
     const t = { id: Date.now().toString(36), name: name.trim(), files: { ...A.project.files }, entry: A.project.entry, created: Date.now() };
     templates = [...templates.filter((x) => x.name !== t.name), t];
     if (!A.LS.set("templates", templates)) { templates = templates.filter((x) => x !== t); return; }
-    toast(`Saved "${t.name}". It is on the Home page under New project.`, "ok");
+    toast(`Saved "${t.name}". It is on the Home page under Your templates.`, "ok");
     A.refreshHome?.();
   }
   function fromTemplate(t) { A.createProject({ name: t.name, files: { ...t.files }, entry: t.entry }, t.name); toast(`New project from "${t.name}"`, "ok"); }
   function pickTemplate() {
-    if (!templates.length) return toast("No templates yet. Use File > Save Project as Template first.");
+    if (!templates.length) return toast("No templates yet. Use File > Project > Save as a Template first.");
     A.quickPick({ placeholder: "Start a new project from one of your templates", source: (q) => templates.filter((t) => !q || t.name.toLowerCase().includes(q.toLowerCase())).map((t) => ({ label: t.name, desc: `${Object.keys(t.files).length} files`, run: () => fromTemplate(t) })) });
   }
   function deleteTemplate() {
     if (!templates.length) return toast("No templates to delete.");
     A.quickPick({ placeholder: "Delete a template", source: () => templates.map((t) => ({ label: t.name, desc: `${Object.keys(t.files).length} files`, run: async () => { if (!(await A.confirmDialog({ title: "Delete template", message: `Delete the template "${t.name}"? Projects made from it stay.`, okLabel: "Delete", danger: true }))) return; templates = templates.filter((x) => x !== t); A.LS.set("templates", templates); A.refreshHome?.(); } })) });
   }
-  /** The Home page's "Your templates" block, or null. */
-  function homeSection() {
-    if (!templates.length) return null;
-    return h("div", { class: "home-section" }, h("h2", {}, "Your templates"),
-      h("div", { class: "lang-list" }, templates.map((t) => h("button", { class: "lang-row tpl-row", onclick: () => fromTemplate(t), title: Object.keys(t.files).join(", ") },
-        h("span", { class: "fi", html: A.fileIconSvg(t.entry || Object.keys(t.files)[0] || "x.txt") }), h("span", { class: "ln" }, t.name), h("span", { class: "ld" }, `${Object.keys(t.files).length} file${Object.keys(t.files).length === 1 ? "" : "s"}`)))));
-  }
-
   /* =====================================================================
    * Hooks
    * ===================================================================== */
@@ -592,5 +584,5 @@ export function createPlus(A) {
     { id: "tpl-new", label: "New Project from Template...", cat: "File", run: pickTemplate },
     { id: "tpl-delete", label: "Delete a Template...", cat: "File", run: deleteTemplate },
   ];
-  return { commands, onReady, onProjectLoaded, onRename, onFilesChanged, recordEdit, canPreview, previewPage, homeSection, exec, say, addCommand, showActivity, startFocus, stopFocus, get templates() { return templates; } };
+  return { commands, onReady, onProjectLoaded, onRename, onFilesChanged, recordEdit, canPreview, previewPage, fromTemplate, exec, say, addCommand, showActivity, startFocus, stopFocus, get templates() { return templates; } };
 }

@@ -18,6 +18,7 @@ export function createTweaks(A) {
     a.classList.toggle("panel-right", s.panelSide === "right");
     a.classList.toggle("no-activitybar", !s.showActivityBar);
     a.classList.toggle("no-statusbar", !s.showStatusBar);
+    a.classList.toggle("ab-names", s.activityNames !== false);
     root.dataset.density = s.density || "normal";
     root.style.setProperty("--ui-size", (+s.uiFontSize || 13) + "px");
     root.style.setProperty("--term-size", (+s.terminalFontSize || 13) + "px");
@@ -43,10 +44,11 @@ export function createTweaks(A) {
     if (s.customCss) { cssEl ||= document.head.appendChild(Object.assign(document.createElement("style"), { id: "user-css" })); cssEl.textContent = s.customCss; }
     else if (cssEl) cssEl.textContent = "";
   }
-  const LAYOUT = new Set(["sidebarSide", "panelSide", "showActivityBar", "showStatusBar", "density", "uiFontSize", "terminalFontSize", "activityHidden", "customCss",
+  const LAYOUT = new Set(["sidebarSide", "panelSide", "showActivityBar", "showStatusBar", "density", "uiFontSize", "terminalFontSize", "activityHidden", "activityNames", "customCss",
     "tabStyle", "tabClose", "tabIcons", "tabWrap", "showTabs", "showBreadcrumbs", "runButtons", "statusHidden", "clock", "centered", "centeredWidth", "reduceMotion"]);
   function onSetting(key) {
     if (LAYOUT.has(key)) { apply(); window.dispatchEvent(new Event("resize")); }
+    if (key === "panelTabs") A.panels?.refresh();
     if (key === "fileIcons") { apply(); A.rerenderFiles(); }
     if (key === "greetingName") A.rerenderFiles();
     if (key === "reduceMotion") A.refreshLook?.();

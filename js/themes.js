@@ -196,6 +196,7 @@ export function monacoTheme(theme) {
     "editorSuggestWidget.background": mix(c.bg, c.fg, dark ? 0.06 : 0.04), "editorSuggestWidget.border": mix(c.bg, c.fg, 0.16),
     "editorSuggestWidget.selectedBackground": mix(c.bg, c.fg, dark ? 0.15 : 0.12), "editorSuggestWidget.highlightForeground": c.accent,
     "editorHoverWidget.background": mix(c.bg, c.fg, dark ? 0.06 : 0.04), "editorHoverWidget.border": mix(c.bg, c.fg, 0.16),
+    "menu.background": mix(c.bg, c.fg, dark ? 0.06 : 0.02), "menu.foreground": c.fg, "menu.selectionBackground": ahex(c.accent, dark ? 0.24 : 0.16), "menu.selectionForeground": c.fg, "menu.separatorBackground": mix(c.bg, c.fg, 0.16), "menu.border": mix(c.bg, c.fg, 0.16),
     "input.background": c.bg, "input.border": mix(c.bg, c.fg, 0.2), "focusBorder": c.accent,
     "list.hoverBackground": mix(c.bg, c.fg, 0.08), "list.activeSelectionBackground": mix(c.bg, c.fg, 0.15),
     "minimap.background": c.bg, "editorGutter.background": c.bg, "editorStickyScroll.background": mix(c.bg, c.fg, 0.04),

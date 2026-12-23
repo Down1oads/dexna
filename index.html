@@ -53,6 +53,7 @@
       </div>
     </div>
     <div class="title-right">
+      <button class="tb-find" id="btn-find" title="Search files, commands and settings (Ctrl+P)" aria-label="Search files, commands and settings"><i data-icon="search"></i><span>Search</span><kbd>Ctrl+P</kbd></button>
       <span class="run-target" id="run-target" title="File that Run executes"></span>
       <button class="btn icon" id="btn-share" title="Share project link"><svg class="i" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
       <button class="btn icon" id="btn-theme" title="Toggle light/dark theme"><i data-icon="moon"></i></button>
@@ -62,27 +63,27 @@
   <div id="main">
     <!-- ============ Activity bar ============ -->
     <nav id="activitybar">
-      <button data-view="explorer" class="active" title="Explorer (Ctrl+Shift+E)">
-        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>
+      <button data-view="explorer" class="active" title="Files (Ctrl+Shift+E)">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span class="ab-n">Files</span></button>
       <button data-view="search" title="Search (Ctrl+Shift+F)">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="ab-n">Search</span></button>
       <button data-view="scm" title="Source Control (Ctrl+Shift+G)">
-        <svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7.5" r="2.2"/><path d="M6 7.2v9.6M18 9.7c0 5-12 3-12 7"/></svg><span class="ab-badge hidden"></span></button>
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7.5" r="2.2"/><path d="M6 7.2v9.6M18 9.7c0 5-12 3-12 7"/></svg><span class="ab-n">Git</span><span class="ab-badge hidden"></span></button>
       <button data-view="outline" title="Outline">
-        <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="ab-n">Outline</span></button>
       <button data-view="debug" title="Run &amp; Debug">
-        <svg viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></svg><span class="ab-n">Debug</span></button>
       <button data-view="packages" title="Packages">
-        <svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span class="ab-n">Packages</span></button>
       <button data-view="tools" title="Toolbox">
-        <svg viewBox="0 0 24 24"><path d="M14.5 3.5a4.5 4.5 0 0 0-4.2 6.1L4.2 15.7a2.1 2.1 0 0 0 3 3l6.1-6.1a4.5 4.5 0 0 0 6.1-4.2l-2.6 2.6-3-.7-.7-3z"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="M14.5 3.5a4.5 4.5 0 0 0-4.2 6.1L4.2 15.7a2.1 2.1 0 0 0 3 3l6.1-6.1a4.5 4.5 0 0 0 6.1-4.2l-2.6 2.6-3-.7-.7-3z"/></svg><span class="ab-n">Toolbox</span></button>
       <button data-view="assistant" title="Assistant (Ctrl+Alt+I)">
-        <svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.5V17H6a2 2 0 0 1-2-2z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.5V17H6a2 2 0 0 1-2-2z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg><span class="ab-n">Assistant</span></button>
       <button data-view="live" title="Live: code together in a private lobby">
-        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.1c2.6.2 4.5 2 4.5 4.9"/></svg><span class="ab-badge hidden"></span></button>
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.1c2.6.2 4.5 2 4.5 4.9"/></svg><span class="ab-n">Live</span><span class="ab-badge hidden"></span></button>
       <div class="spacer"></div>
       <button data-view="settings" title="Settings (Ctrl+,)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="ab-n">Settings</span></button>
     </nav>
 
     <!-- ============ Sidebar ============ -->
@@ -105,13 +106,13 @@
         <div class="view-title">Search</div>
         <div class="search-box">
           <div class="field-row">
-            <input id="search-input" placeholder="Search" spellcheck="false">
+            <input id="search-input" placeholder="Search in every file" aria-label="Search in every file" spellcheck="false">
             <button class="toggle" id="search-case" title="Match Case">Aa</button>
             <button class="toggle" id="search-word" title="Whole Word">ab</button>
             <button class="toggle" id="search-regex" title="Regular Expression">.*</button>
           </div>
           <div class="field-row">
-            <input id="replace-input" placeholder="Replace" spellcheck="false">
+            <input id="replace-input" placeholder="Replace with" aria-label="Replace with" spellcheck="false">
             <button class="btn sm" id="replace-all" title="Replace All">Replace all</button>
           </div>
         </div>
@@ -136,16 +137,15 @@
         <div class="pad stack">
           <button class="btn wide run" data-act="run"><i data-icon="play"></i>Run current file</button>
           <button class="btn wide" data-act="debug"><i data-icon="bug"></i>Start debugging</button>
-          <button class="btn wide" data-act="debug-entry"><i data-icon="stepInto"></i>Debug, stop on first line</button>
-          <label class="check"><input type="checkbox" id="pin-run"> Always run <b id="pin-run-name">main.py</b></label>
+          <button class="link dbg-entry" data-act="debug-entry" title="Pause before the first line, then step through">Debug from the first line</button>
+          <label class="check"><input type="checkbox" id="pin-run"> Run always starts <b id="pin-run-name">main.py</b></label>
         </div>
-        <div class="sub-title">Watch <button class="btn icon sm" id="add-watch" title="Add expression"><i data-icon="plus"></i></button></div>
+        <div class="sub-title">Watch <button class="btn icon sm" id="add-watch" title="Watch a value while you debug"><i data-icon="plus"></i></button></div>
         <div id="watch-list" class="kv"></div>
-        <div class="sub-title">Call stack</div>
+        <div class="sub-title" id="callstack-title">Call stack</div>
         <div id="callstack" class="tree small"><div class="muted pad">Not paused</div></div>
         <div class="sub-title">Breakpoints <button class="btn icon sm" id="clear-bps" title="Remove all breakpoints"><i data-icon="close"></i></button></div>
         <div id="bp-list" class="tree small"></div>
-        <div class="muted small pad">Click the gutter left of a line number or press F9 to toggle a breakpoint.</div>
       </section>
 
       <section class="view" data-view="assistant">
